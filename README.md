@@ -11,10 +11,12 @@
 
 ## 安装（解压即用，不执行 npm install）
 
-从本仓 CI 的发布归档下载 `douyin-live-chrome-collector.tar.gz`，解压到 `asfun/dsh-fun-live` 的
+从本仓 [Release 附件](https://cnb.cool/asfun/douyin-live-chrome-collector/-/releases/download/v0.2.0/douyin-live-chrome-collector.tar.gz)
+下载 `douyin-live-chrome-collector.tar.gz`，解压到 `asfun/dsh-fun-live` 的
 **`backend/collectors/`**（组件包自带 `manifest.json`，由家的 `components.scan()` 按 `id` 发现；解压到 `DATA_ROOT` 下家看不见）：
 
 ```
+curl -fLO https://cnb.cool/asfun/douyin-live-chrome-collector/-/releases/download/v0.2.0/douyin-live-chrome-collector.tar.gz
 tar -xzf douyin-live-chrome-collector.tar.gz -C <dsh-fun-live>/backend/collectors/
 ```
 
@@ -63,5 +65,6 @@ sh scripts/pack-release.sh   # 产出 dist/douyin-live-chrome-collector.tar.gz�
 ```
 
 CI（`.cnb.yml`）在 push / PR 上跑 `npm ci && npm test`，并产出发布归档、
-离线校验解压后 `protobufjs` 可从包根解析、文档随包。真机回归（Chrome 登录态 +
+离线校验解压后 `protobufjs` 可从包根解析、文档随包；推送 Tag 时自动跑测试、
+打包并把发布包上传到对应 Release 附件（需先有该 Tag 的 Release）。真机回归（Chrome 登录态 +
 直播间 5 类事件 + 风控停写 + 默认/显式 `--profile` 落盘）容器无环境，需在本地按本节执行。
