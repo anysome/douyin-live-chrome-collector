@@ -10,7 +10,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const manifest = JSON.parse(readFileSync(join(ROOT, 'manifest.json'), 'utf8'));
 
 test('manifest 身份与契约保持与 dsh-fun-live 一致', () => {
-  assert.equal(manifest.id, 'douyin-collector');
+  assert.equal(manifest.id, 'douyin-live-chrome-collector');
   assert.equal(manifest.kind, 'collector');
   assert.ok(Array.isArray(manifest.cmd) && manifest.cmd.length >= 2);
   assert.equal(manifest.cmd[0], '{node}');
