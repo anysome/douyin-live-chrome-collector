@@ -1,4 +1,4 @@
-# 抖音采集器独立仓 CI：自测 + 可运行包归档（生产依赖随包分发，解压即用）。
+# 抖音采集器独立仓 CI：自测 + 精简发布包归档（esbuild 构建产物，零源码/零依赖，解压即用）。
 # 测试全部离线：不依赖 Chrome / 直播网络 / 家服务。
 main:
   push:
@@ -17,17 +17,15 @@ main:
             rm -rf /tmp/pkg-check
             mkdir -p /tmp/pkg-check/other-cwd
             tar -xzf dist/douyin-live-chrome-collector.tar.gz -C /tmp/pkg-check
-            test -f "$pkg_root/node_modules/protobufjs/package.json"
+            test -f "$pkg_root/combine.mjs"
+            test -f "$pkg_root/collector.mjs"
+            test -f "$pkg_root/danmaku.mjs"
             test -f "$pkg_root/docs/COLLECTOR-DOUYIN.md"
-            (cd /tmp/pkg-check/other-cwd && node -e '
-              const { createRequire } = require("node:module");
-              const path = require("node:path");
-              const root = process.argv[1];
-              const req = createRequire(path.join(root, "combine.mjs"));
-              if (!req.resolve("protobufjs/package.json").startsWith(path.join(root, "node_modules"))) {
-                throw new Error("protobufjs 未从包根解析");
-              }
-            ' "$pkg_root")
+            test ! -e "$pkg_root/node_modules"
+            test ! -e "$pkg_root/events.mjs"
+            test ! -e "$pkg_root/poster.mjs"
+            test ! -e "$pkg_root/douyin.proto.json"
+            (cd /tmp/pkg-check/other-cwd && node "$pkg_root/combine.mjs" 2>&1 | grep -q "缺少直播间号")
 
   api_trigger_publish:
     - name: publish-release-asset
