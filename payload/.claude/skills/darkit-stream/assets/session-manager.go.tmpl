@@ -1,0 +1,198 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"cnb.cool/svn/stream"
+)
+
+// ---------------------------------------------------------------------------
+// Complete session manager setup with health tracking, events, governance
+// Customize: adjust engine/source/sink, tune thresholds, add audit logging.
+// ---------------------------------------------------------------------------
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// ---------------------------------------------------------------------------
+	// 1. Create Manager
+	// ---------------------------------------------------------------------------
+	// At least one of engine or source must be non-nil.
+	// Customize: provide your Engine and Source implementations.
+	engine := newMyEngine()    // customize: your GStreamer engine (requires -tags gogst)
+	source := newMySource()    // customize: your RTSP/RTMP/SRT source
+	sink := newMySink()        // customize: your output sink
+
+	manager := stream.NewManager(engine, source, sink)
+	defer manager.Close()
+
+	// ---------------------------------------------------------------------------
+	// 2. Configure Governance
+	// ---------------------------------------------------------------------------
+	manager.SetAuthorizer(stream.NewRuleAuthorizer())
+	manager.SetAuditor(stream.NewMemoryAuditor(4096))
+	manager.SetCheckpointStore(stream.NewMemoryCheckpointStore())
+	manager.SetMaxSessions(2048) // production: limit concurrent sessions
+
+	// Customize: deny specific sessions
+	// auth := stream.NewRuleAuthorizer()
+	// auth.DenySessionID("blocked-cam-01")
+
+	// ---------------------------------------------------------------------------
+	// 3. Configure Metrics
+	// ---------------------------------------------------------------------------
+	metrics := manager.Metrics()
+	metrics.SetMaxSeries(50000) // production: prevent unbounded metric growth
+
+	// ---------------------------------------------------------------------------
+	// 4. Subscribe to Events
+	// ---------------------------------------------------------------------------
+	eventBus := manager.EventBus()
+
+	eventBus.Subscribe("main-listener", stream.EventHandlerFunc(func(e stream.Event) {
+		switch e.Type {
+		case stream.EventStart:
+			log.Printf("[EVENT] session %s started", e.SessionID)
+		case stream.EventStop:
+			log.Printf("[EVENT] session %s stopped: %s", e.SessionID, e.Message)
+		case stream.EventError:
+			log.Printf("[EVENT] session %s error: %s", e.SessionID, e.Message)
+		case stream.EventHealthScore:
+			log.Printf("[EVENT] session %s health score updated", e.SessionID)
+		case stream.EventReconnect:
+			log.Printf("[EVENT] session %s reconnecting", e.SessionID)
+		case stream.EventRecovered:
+			log.Printf("[EVENT] session %s recovered", e.SessionID)
+		case stream.EventNoFramesTimeout:
+			log.Printf("[EVENT] session %s no frames timeout", e.SessionID)
+		case stream.EventRebuild:
+			log.Printf("[EVENT] session %s rebuilding", e.SessionID)
+		case stream.EventBackpressure:
+			log.Printf("[EVENT] session %s backpressure: %s", e.SessionID, e.Message)
+		case stream.EventDegradedMode:
+			log.Printf("[EVENT] session %s degraded mode", e.SessionID)
+		}
+	}))
+
+	// ---------------------------------------------------------------------------
+	// 5. Start a Session
+	// ---------------------------------------------------------------------------
+	spec := stream.SessionSpec{
+		ID: "camera-01",
+		Pipeline: stream.PipelineSpec{
+			Pull: stream.SourceSpec{
+				ID:   "src-0",
+				Type: stream.SourceTypeRTSP,
+				URI:  "rtsp://192.168.1.100/stream",
+			},
+			Transcode: stream.TranscodeSpec{
+				VideoCodec:    "h264",
+				AudioCodec:    "aac",
+				Bitrate:       4000,
+				Width:         1920,
+				Height:        1080,
+				GOP:           60,
+				HardwareAccel: "auto",
+			},
+			Decode: stream.DecodeSpec{
+				LowLatency:  true,
+				ThreadCount: 4,
+			},
+			Broadcast: stream.BroadcastSpec{
+				QueueSize:  32,
+				DropPolicy: stream.DropPolicyKeyframeAware,
+			},
+		},
+		Sinks: []stream.SinkSpec{
+			{
+				ID:   "out-0",
+				Type: stream.SinkTypeRTMP,
+				URI:  "rtmp://media/live/stream",
+			},
+		},
+		Reconnect: stream.ReconnectPolicy{
+			Enabled:     true,
+			MaxRetries:  5,
+			BaseBackoff: time.Second,
+			MaxBackoff:  30 * time.Second,
+			RecoverAfter: 2,
+		},
+		Health: stream.HealthConfig{
+			NoFramesTimeout: 15 * time.Second,
+			SampleWindow:    30 * time.Second,
+		},
+		Runtime: stream.RuntimeHints{
+			HWAccel:          "auto",
+			EnableZeroCopy:   true,
+		},
+	}
+
+	// Normalize fills defaults, Validate checks ranges
+	spec = spec.Normalize()
+	if err := spec.Validate(); err != nil {
+		log.Fatalf("invalid spec: %v", err)
+	}
+
+	session, err := manager.StartSession(ctx, spec)
+	if err != nil {
+		log.Fatalf("start session: %v", err)
+	}
+	log.Printf("session %s started", session.SpecSnapshot().ID)
+
+	// ---------------------------------------------------------------------------
+	// 6. Monitor Health
+	// ---------------------------------------------------------------------------
+	ticker := time.NewTicker(10 * time.Second)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			log.Println("shutting down...")
+			if err := manager.StopSession("camera-01"); err != nil {
+				log.Printf("stop session: %v", err)
+			}
+			return
+		case <-ticker.C:
+			snap := manager.Snapshot()
+			log.Printf("manager: %d active sessions", snap.ActiveSessions)
+
+			if sess, ok := manager.GetSession("camera-01"); ok {
+				healthState, window := sess.HealthSnapshot()
+				log.Printf("  camera-01: score=%.1f connectivity=%s",
+					healthState.Score, healthState.Connectivity)
+				log.Printf("  breakdown: availability=%.1f quality=%.1f saturation=%.1f",
+					healthState.Breakdown.AvailabilityScore,
+					healthState.Breakdown.QualityScore,
+					healthState.Breakdown.SaturationScore)
+				_ = window // available for detailed window analysis
+			}
+
+			// Prune metrics for recycled sessions
+			metrics.PruneByLabel("session", "camera-01")
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Stub implementations (customize: provide your actual engine/source/sink)
+// ---------------------------------------------------------------------------
+
+type myEngine struct{}
+
+func newMyEngine() *myEngine { return &myEngine{} }
+
+type mySource struct{}
+
+func newMySource() *mySource { return &mySource{} }
+
+type mySink struct{}
+
+func newMySink() *mySink { return &mySink{} }

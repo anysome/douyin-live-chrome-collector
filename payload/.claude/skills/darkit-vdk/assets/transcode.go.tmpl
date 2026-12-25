@@ -1,0 +1,208 @@
+// transcode.go.tmpl — System-ffmpeg transcoding template with hardware acceleration
+// Use this template when you need to transcode (re-encode) a stream or file.
+// VDK uses system ffmpeg (no CGO required) with support for hardware acceleration.
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"cnb.cool/svn/vdk"
+	"cnb.cool/svn/vdk/format"
+)
+
+func main() {
+	simpleTranscode()
+	fullTranscodeWithBuilder()
+	transcodeWithHardwareAccel()
+	presetTemplates()
+}
+
+// simpleTranscode uses the one-liner Transcode() for basic format conversion.
+func simpleTranscode() {
+	format.RegisterAll()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	go func() {
+		<-sigCh
+		cancel()
+	}()
+
+	// Simple transcoding: input → output (auto-detects codecs)
+	err := vdk.Transcode(ctx, "input.mp4", "output.flv")
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+
+// fullTranscodeWithBuilder uses the Builder API for complete control over
+// video codec, audio codec, resolution, bitrate, and filters.
+func fullTranscodeWithBuilder() {
+	format.RegisterAll()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	go func() {
+		<-sigCh
+		cancel()
+	}()
+
+	s, err := vdk.New().
+		Input("input.mp4").
+		WithTimeout(30 * time.Second).
+		Done().
+		// ── Transcode configuration ────────────────────────────────────────
+		Transcode().
+		// Video: H.264, 720p, 2.5 Mbps, medium preset
+		Video(vdk.VideoH264).
+		Resolution(1280, 720).
+		Bitrate(2_500_000).
+		Preset(vdk.PresetMedium).
+		CRF(23).
+		BFrames(0).
+		Done().
+		// Audio: AAC, 128 kbps, stereo
+		Audio(vdk.AudioAAC).
+		Bitrate(128_000).
+		Stereo().
+		Normalize().
+		Done().
+		// Video filter: deinterlace
+		Filter("yadif").
+		// Custom ffmpeg path (optional, defaults to VDK_FFMPEG_PATH or PATH)
+		FFmpegPath("/usr/bin/ffmpeg").
+		Done().
+		// ── Output ─────────────────────────────────────────────────────────
+		Output("rtmp://server/live/stream").
+		WithTimeout(10 * time.Second).
+		Done().
+		Build()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	s.OnEvent(func(e vdk.EventData) {
+		switch e.Event {
+		case vdk.EventError:
+			log.Printf("transcode error: %s", e.Error)
+		case vdk.EventProgress:
+			fmt.Printf("FPS: %.1f\n", e.Progress.FPS)
+		}
+	})
+
+	if err := s.Run(ctx); err != nil {
+		log.Printf("transcode ended: %v", err)
+	}
+}
+
+// transcodeWithHardwareAccel demonstrates hardware-accelerated transcoding.
+// CUSTOMIZE: choose the hardware accelerator for your platform.
+func transcodeWithHardwareAccel() {
+	format.RegisterAll()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	go func() {
+		<-sigCh
+		cancel()
+	}()
+
+	// ── Hardware acceleration options ─────────────────────────────────────
+	// vdk.HWNVENC      — NVIDIA GPU (Linux/Windows)
+	// vdk.HWQSV        — Intel Quick Sync Video
+	// vdk.HWAMF        — AMD GPU (Windows/Linux)
+	// vdk.HWVAAPI      — Linux VA-API (Intel/AMD)
+	// vdk.HWVideoToolbox — macOS hardware encoder
+	// vdk.HWV4L2M2M    — ARM Linux (Raspberry Pi, etc.)
+	// vdk.HWRKMPP      — Rockchip NPU (RK3399, etc.)
+	// vdk.HWAuto       — Auto-detect best available
+	// vdk.HWNone       — Software only
+
+	s, err := vdk.New().
+		Input("rtsp://camera/live").
+		WithTimeout(10 * time.Second).
+		LowLatency().
+		Done().
+		Transcode().
+		Video(vdk.VideoH264).
+		Resolution(1920, 1080).
+		Bitrate(4_000_000).
+		Preset(vdk.PresetMedium).
+		Hardware(vdk.HWNVENC). // CUSTOMIZE: change to your GPU/platform
+		CRF(23).
+		Done().
+		Audio(vdk.AudioAAC).
+		Bitrate(128_000).
+		Stereo().
+		Done().
+		Filter("yadif").
+		FFmpegPath("/usr/bin/ffmpeg").
+		Done().
+		Output("rtmp://cdn.example.com/live/stream").
+		WithTimeout(5 * time.Second).
+		Done().
+		Build()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	s.OnEvent(func(e vdk.EventData) {
+		if e.Event == vdk.EventError {
+			log.Printf("error: %s", e.Error)
+		}
+	})
+
+	if err := s.Run(ctx); err != nil {
+		log.Printf("transcode ended: %v", err)
+	}
+}
+
+// presetTemplates shows built-in resolution presets for common use cases.
+func presetTemplates() {
+	format.RegisterAll()
+
+	ctx := context.Background()
+
+	// VDK provides convenience presets for common resolutions
+	_ = []struct {
+		name  string
+		preset func() vdk.Preset
+	}{
+		{"720p", vdk.Preset720p},
+		{"1080p", vdk.Preset1080p},
+		{"4K", vdk.Preset4K},
+		{"Low Latency", vdk.PresetLowLatency},
+	}
+
+	// Example: 720p preset with hardware acceleration
+	s, err := vdk.New().
+		Input("input.mp4").Done().
+		Transcode().
+		Video(vdk.VideoH265). // H.265/HEVC for better compression
+		WithPreset(vdk.Preset1080p()).
+		Hardware(vdk.HWAuto).
+		Done().
+		Audio(vdk.AudioAAC).Bitrate(128_000).Stereo().Done().
+		Output("output.mp4").Done().
+		Build()
+	if err != nil {
+		log.Fatal(err)
+	}
+	_ = s
+}

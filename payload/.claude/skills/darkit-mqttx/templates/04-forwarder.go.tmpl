@@ -1,0 +1,86 @@
+// 模板：跨会话转发（边缘设备 → 云服务，含死信 + 指标）
+package main
+
+import (
+	"fmt"
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/darkit/mqttx"
+)
+
+func main() {
+	m := mqttx.NewSessionManager()
+
+	sourceOpts := &mqttx.Options{
+		Name:     "edge",
+		Brokers:  []string{"tcp://broker.example.com:1883"},
+		ClientID: "edge-001",
+		ConnectProps: &mqttx.ConnectProps{
+			KeepAlive: 60, CleanSession: true, AutoReconnect: true,
+		},
+	}
+	targetOpts := &mqttx.Options{
+		Name:     "cloud",
+		Brokers:  []string{"tcp://broker.example.com:1883"},
+		ClientID: "cloud-001",
+		ConnectProps: &mqttx.ConnectProps{
+			KeepAlive: 60, CleanSession: true, AutoReconnect: true,
+		},
+	}
+	if err := m.AddSession(sourceOpts); err != nil {
+		log.Fatal(err)
+	}
+	if err := m.AddSession(targetOpts); err != nil {
+		log.Fatal(err)
+	}
+	if err := m.WaitForAllSessions(30 * time.Second); err != nil {
+		log.Fatal(err)
+	}
+
+	registry := mqttx.NewForwarderRegistry(m)
+	_, err := registry.Register(mqttx.ForwarderConfig{
+		Name:          "edge-to-cloud",
+		SourceSession: "edge",
+		SourceTopics:  []string{"sensors/+/temp"},
+		TargetSession: "cloud",
+		TopicMap:      map[string]string{"sensors/room1/temp": "cloud/temp/room1"}, // 精确映射；通配源未命中则保留原 topic
+		QoS:           1,
+		BufferSize:    100,
+		Enabled:       true, // true 时 Register 自动 Start
+		DeadLetter:    &mqttx.DeadLetterPolicy{Enabled: true, MaxEntries: 100, Retention: 24 * time.Hour},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// 模拟源端发布
+	go func() {
+		time.Sleep(2 * time.Second)
+		for i := 0; i < 10; i++ {
+			_ = m.PublishTo("edge", "sensors/room1/temp", []byte("24.5"), 1)
+			time.Sleep(time.Second)
+		}
+	}()
+
+	// 周期打印转发指标
+	go func() {
+		for {
+			time.Sleep(30 * time.Second)
+			for name, data := range registry.AllMetrics() {
+				fmt.Printf("%s: received=%v sent=%v dropped=%v dead=%v\n",
+					name, data["received"], data["sent"], data["dropped"], data["dead_letters"])
+			}
+		}
+	}()
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	<-sig
+
+	registry.StopAll() // 先停转发器
+	m.Close()          // 再关管理器
+}

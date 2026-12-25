@@ -1,0 +1,457 @@
+{
+  "manifest_version": 2,
+  "version": "5.0.0-rc.2",
+  "target": "opencode",
+  "timestamp": "2026-12-25T15:12:41.190Z",
+  "style": "iron-dad-warm",
+  "persona": "elder-sister",
+  "installed": [
+    {
+      "root": "opencode",
+      "path": "skills/_kernel"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/_lib"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/agent-browser"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/agent-operating-rules"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/analyzing-changes"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/analyzing-security"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/applying-ui-design-system"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/architecting-security"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/automating-devops"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/building-agent-systems"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/checking-code-quality"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/coding-agent"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/cultivating-personas"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/cultivating-skills"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-arpc"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-bolthold"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-certmagic"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-chisel"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-cron"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-eventbus"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-gin"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-kv"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-machineid"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-minit"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-mqttx"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-nutsdb-orm"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-onnxruntime"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-pprof"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-process"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-protoplex"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-proxy"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-rod"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-s3vfs"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-selfupdate"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-service"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-slog"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-sse"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-stream"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-sysconf"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-turn"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-vdk"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-yamux"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-zcli"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/darkit-zip"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/defending-applications"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/designing-architectures"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/designing-ops-console"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/designing-shadcn"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/detecting-and-responding"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/developing-mobile-apps"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/developing-software"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/docx"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/engineering-data-pipelines"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/fullstack-dev"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/generating-docs"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/git-fork-upstream-sync"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/git-github-upstream-upgrade"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/git-mirror-release"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-api-contract"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-caching"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-cgo-c-binding"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-cgo-cross-build"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-cgo-development"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-cli-tool"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-concurrency"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-context"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-data-access"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-development"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-error-handling"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-generics"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-grpc-service"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-http-service"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-messaging"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-microservice-resilience"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-observability"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-performance"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-project-layout"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-release"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-scheduler-worker"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-security"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-sqlc-development"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-testing"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-web-spa-embed"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/go-websocket-realtime"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/indexing-code"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/orchestrating-adversarial-reviews"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/pdf"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/plan-doc-suite"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/ppt"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/provisioning-infrastructure"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/run_skill.js"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/securing-cloud-and-supply-chain"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/securing-systems"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/shipping-changes"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/skill-creator"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/ui-ux-pro-max"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/verifying-modules"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/visual-design-foundations"
+    },
+    {
+      "root": "opencode",
+      "path": "skills/xlsx"
+    },
+    {
+      "root": "opencode",
+      "path": "output-styles/abyss-cultivator.md"
+    },
+    {
+      "root": "opencode",
+      "path": "output-styles/dongbei-yujie-blunt.md"
+    },
+    {
+      "root": "opencode",
+      "path": "output-styles/elder-sister-gentle.md"
+    },
+    {
+      "root": "opencode",
+      "path": "output-styles/index.json"
+    },
+    {
+      "root": "opencode",
+      "path": "output-styles/iron-dad-warm.md"
+    },
+    {
+      "root": "opencode",
+      "path": "output-styles/junior-sister-spark.md"
+    },
+    {
+      "root": "opencode",
+      "path": "output-styles/plain.md"
+    },
+    {
+      "root": "opencode",
+      "path": "output-styles/scholar-classic.md"
+    },
+    {
+      "root": "opencode",
+      "path": "opencode.json"
+    },
+    {
+      "root": "opencode",
+      "path": "AGENTS.md"
+    }
+  ],
+  "backups": [],
+  "project_packs": [],
+  "optional_policy": "auto",
+  "pack_reports": [
+    {
+      "pack": "abyss",
+      "host": "opencode",
+      "status": "installed",
+      "source": "bundled"
+    }
+  ]
+}

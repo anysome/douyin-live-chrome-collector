@@ -1,0 +1,4 @@
+interface:
+  display_name: "Darkit Process"
+  short_description: "Third-party Go process module integration"
+  default_prompt: "Use $darkit-process to integrate cnb.cool/svn/process into a Go service."

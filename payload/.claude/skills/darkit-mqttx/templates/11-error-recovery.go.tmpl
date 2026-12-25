@@ -1,0 +1,56 @@
+// 模板：错误恢复 + 熔断
+// 发布失败由库内部自动 RegisterError 并计入熔断；熔断打开时 PublishTo 返回 CircuitOpenError。
+// 操作成功后熔断器自动 half-open → closed，并标记同类错误为已恢复。
+package main
+
+import (
+	"errors"
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/darkit/mqttx"
+)
+
+func main() {
+	m := mqttx.NewSessionManager()
+	defer m.Close()
+
+	// 各类错误的最大重试次数（影响错误恢复策略与事件）
+	m.SetMaxRetries(mqttx.CategoryPublish, 3)
+	m.SetMaxRetries(mqttx.CategorySubscription, 2)
+
+	opts, _ := mqttx.QuickConnect("svc", "tcp://broker.example.com:1883").AutoReconnect().Build()
+	_ = m.AddSession(opts)
+	_ = m.WaitForAllSessions(30 * time.Second)
+
+	// 发布；失败会自动注册错误并触发熔断计数
+	if err := m.PublishTo("svc", "orders/new", []byte(`{"id":1}`), 1); err != nil {
+		switch {
+		case mqttx.IsTemporary(err):
+			log.Printf("临时错误，可退避重试: %v", err)
+		case errors.Is(err, mqttx.ErrCircuitOpen):
+			log.Printf("熔断打开，考虑降级或排队: %v", err)
+		default:
+			log.Printf("发布失败: %v", err)
+		}
+	}
+
+	// 周期查看活跃错误与熔断状态
+	go func() {
+		for {
+			time.Sleep(30 * time.Second)
+			log.Printf("错误统计: %+v", m.ErrorStats())
+			for _, e := range m.ActiveErrors() {
+				log.Printf("活跃错误: session=%s category=%s recovered=%v",
+					e.Session, e.Category, e.Recovered)
+			}
+		}
+	}()
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	<-sig
+}

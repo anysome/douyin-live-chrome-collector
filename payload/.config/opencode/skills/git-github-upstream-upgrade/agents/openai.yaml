@@ -1,0 +1,7 @@
+interface:
+  display_name: "GitHub Upstream Upgrade"
+  short_description: "Selective diff-driven upstream migration workflow"
+  default_prompt: "Use $git-github-upstream-upgrade for repo <owner/repo>. Scope:
+    <open-prs | pr-list | compare | release-diff> = <value>. Constraints:
+    <constraints>. Save raw diffs locally, selectively apply only beneficial
+    changes, validate, and commit atomically."

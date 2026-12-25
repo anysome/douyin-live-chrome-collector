@@ -1,0 +1,11 @@
+{
+  "installMethod": "native",
+  "autoUpdates": false,
+  "firstStartTime": "2026-12-12T10:11:12.177Z",
+  "firstStartVersion": "2.1.346",
+  "machineID": "be72eb184e9612e664e53f72a4daf5cf9013bb7af369bb9a356ad4af0ec20d18",
+  "seenNotifications": {},
+  "hasResetAutoModeOptInForDefaultOffer": true,
+  "migrationVersion": 15,
+  "autoUpdatesProtectedForNative": true
+}

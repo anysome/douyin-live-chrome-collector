@@ -1,0 +1,7 @@
+interface:
+  display_name: "sqlc Go Development"
+  short_description: "Go + sqlc 渐进式开发与安全协作 skill"
+  default_prompt: "Use $sqlc-go-development to work on a Go + `sqlc` query design, generated code integration, transaction boundary, or data-access debugging task."
+
+policy:
+  allow_implicit_invocation: true

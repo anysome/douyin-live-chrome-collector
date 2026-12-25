@@ -1,0 +1,294 @@
+// e2e-test.go.tmpl
+// End-to-end test template with page setup, assertions, cleanup, and error handling.
+// Works with Go's testing package. Use this as a base for test suites.
+//
+// Customize: BaseURL, test cases, selectors, assertions.
+
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+	"time"
+
+	"github.com/go-rod/rod"
+	"github.com/go-rod/rod/lib/defaults"
+)
+
+// =============================================================================
+// Configuration
+// =============================================================================
+
+const (
+	BaseURL = "http://localhost:8080" // URL of the application under test
+)
+
+// =============================================================================
+// Test Setup & Teardown
+// =============================================================================
+
+// TestMain sets up the browser once for all tests and tears it down after.
+func TestMain(m *testing.M) {
+	// Enable trace logging when ROD_TRACE=1 is set
+	if os.Getenv("ROD_TRACE") == "1" {
+		defaults.Trace = true
+	}
+
+	code := m.Run()
+	os.Exit(code)
+}
+
+// newBrowser creates a browser instance for testing.
+// Each test should get its own incognito context for isolation.
+func newBrowser(t *testing.T) *rod.Browser {
+	t.Helper()
+
+	browser := rod.New().
+		Trace(defaults.Trace).
+		SlowMotion(0). // set > 0 to slow down for visual debugging
+		MustConnect()
+
+	t.Cleanup(func() {
+		if err := browser.Close(); err != nil {
+			t.Errorf("failed to close browser: %v", err)
+		}
+	})
+
+	return browser
+}
+
+// newPage creates an isolated page in an incognito context.
+func newPage(t *testing.T, browser *rod.Browser) *rod.Page {
+	t.Helper()
+
+	incognito, err := browser.Incognito()
+	if err != nil {
+		t.Fatalf("failed to create incognito context: %v", err)
+	}
+
+	t.Cleanup(func() {
+		if err := incognito.Close(); err != nil {
+			t.Errorf("failed to close incognito context: %v", err)
+		}
+	})
+
+	page, err := incognito.Page(proto.TargetCreateTarget{URL: BaseURL})
+	if err != nil {
+		t.Fatalf("failed to create page: %v", err)
+	}
+
+	page.MustWaitLoad()
+	return page
+}
+
+// takeScreenshot saves a screenshot on test failure for debugging.
+func takeScreenshot(t *testing.T, page *rod.Page) {
+	t.Helper()
+
+	// Generate filename from test name
+	_, file, line, ok := runtime.Caller(1)
+	if !ok {
+		file = "unknown"
+		line = 0
+	}
+	name := fmt.Sprintf("%s_%d", filepath.Base(file), line)
+
+	dir := "test-screenshots"
+	os.MkdirAll(dir, 0755)
+	path := filepath.Join(dir, name+".png")
+
+	// Try full-page screenshot first, fall back to viewport
+	if err := page.ScreenshotFullPage(path, nil); err != nil {
+		_ = page.Screenshot(path, nil)
+	}
+
+	t.Logf("Screenshot saved: %s", path)
+}
+
+// =============================================================================
+// Assertion Helpers
+// =============================================================================
+
+// assertText checks that an element matching selector contains expected text.
+func assertText(t *testing.T, page *rod.Page, selector, expected string) {
+	t.Helper()
+
+	el, err := page.Element(selector)
+	if err != nil {
+		t.Fatalf("element %q not found: %v", selector, err)
+	}
+
+	actual, err := el.Text()
+	if err != nil {
+		t.Fatalf("failed to get text from %q: %v", selector, err)
+	}
+
+	if actual != expected {
+		t.Errorf("text mismatch for %q:\n  want: %q\n  got:  %q", selector, expected, actual)
+	}
+}
+
+// assertVisible checks that an element matching selector is visible.
+func assertVisible(t *testing.T, page *rod.Page, selector string) {
+	t.Helper()
+
+	el, err := page.Element(selector)
+	if err != nil {
+		t.Fatalf("element %q not found: %v", selector, err)
+	}
+
+	if !el.MustVisible() {
+		t.Errorf("element %q is not visible", selector)
+	}
+}
+
+// assertElementExists checks that at least one element matches the selector.
+func assertElementExists(t *testing.T, page *rod.Page, selector string) {
+	t.Helper()
+
+	has, _, err := page.Has(selector)
+	if err != nil {
+		t.Fatalf("error checking existence of %q: %v", selector, err)
+	}
+
+	if !has {
+		t.Errorf("expected element %q to exist", selector)
+	}
+}
+
+// assertURLEquals checks the current page URL.
+func assertURLEquals(t *testing.T, page *rod.Page, expected string) {
+	t.Helper()
+
+	info, err := page.Info()
+	if err != nil {
+		t.Fatalf("failed to get page info: %v", err)
+	}
+
+	if info.URL != expected {
+		t.Errorf("URL mismatch:\n  want: %q\n  got:  %q", expected, info.URL)
+	}
+}
+
+// =============================================================================
+// Example Tests
+// =============================================================================
+
+// TestHomePage tests that the home page loads correctly.
+func TestHomePage(t *testing.T) {
+	browser := newBrowser(t)
+	page := newPage(t, browser)
+	defer takeScreenshot(t, page)
+
+	// Assert we landed on the home page
+	assertURLEquals(t, page, BaseURL+"/")
+
+	// Assert page title
+	assertText(t, page, "title", "My App")
+
+	// Assert navigation exists
+	assertVisible(t, page, "nav")
+
+	// Assert hero section is visible
+	assertElementExists(t, page, ".hero")
+}
+
+// TestLoginForm tests the login flow.
+func TestLoginForm(t *testing.T) {
+	browser := newBrowser(t)
+	page := newPage(t, browser)
+	defer takeScreenshot(t, page)
+
+	// Navigate to login page
+	page.MustNavigate(BaseURL + "/login").MustWaitStable()
+
+	// Fill in credentials
+	page.MustElement("#username").MustInput("testuser")
+	page.MustElement("#password").MustInput("testpass123")
+
+	// Submit form
+	page.MustElement("button[type=submit]").MustClick()
+
+	// Wait for redirect and assert success
+	page.MustWaitStable()
+	assertURLEquals(t, page, BaseURL+"/dashboard")
+	assertVisible(t, page, ".welcome-message")
+}
+
+// TestLoginError tests that invalid credentials show an error.
+func TestLoginError(t *testing.T) {
+	browser := newBrowser(t)
+	page := newPage(t, browser)
+	defer takeScreenshot(t, page)
+
+	page.MustNavigate(BaseURL + "/login").MustWaitStable()
+
+	page.MustElement("#username").MustInput("invalid")
+	page.MustElement("#password").MustInput("wrong")
+	page.MustElement("button[type=submit]").MustClick()
+
+	// Assert error message appears
+	page.Timeout(5 * time.Second).MustElement(".error-message")
+	assertVisible(t, page, ".error-message")
+}
+
+// TestNavigation tests page navigation and browser history.
+func TestNavigation(t *testing.T) {
+	browser := newBrowser(t)
+	page := newPage(t, browser)
+	defer takeScreenshot(t, page)
+
+	// Navigate through pages
+	page.MustNavigate(BaseURL + "/about").MustWaitStable()
+	assertText(t, page, "title", "About")
+
+	page.MustNavigate(BaseURL + "/contact").MustWaitStable()
+	assertText(t, page, "title", "Contact")
+
+	// Go back
+	page.MustNavigateBack()
+	page.MustWaitStable()
+	assertText(t, page, "title", "About")
+
+	// Go forward
+	page.MustNavigateForward()
+	page.MustWaitStable()
+	assertText(t, page, "title", "Contact")
+}
+
+// =============================================================================
+// Race Pattern — Branching UI Outcomes
+// =============================================================================
+
+// TestRacePattern demonstrates using Race() for branching UI outcomes
+// (e.g., after form submission, either success or error appears).
+func TestRacePattern(t *testing.T) {
+	browser := newBrowser(t)
+	page := newPage(t, browser)
+	defer takeScreenshot(t, page)
+
+	// Set up dialog handler before triggering action
+	wait, handle := page.MustHandleDialog()
+	go func() {
+		defer handle(true, "")
+		// dialog will be handled when it appears
+	}()
+
+	// Navigate and trigger action
+	page.MustNavigate(BaseURL + "/action").MustWaitStable()
+	page.MustElement("#trigger-btn").MustClick()
+
+	// Race: either success message or error message appears first
+	el := page.Timeout(10 * time.Second).Race().
+		Element(".success-msg").
+		Element(".error-msg").
+		MustDo()
+
+	text := el.MustText()
+	t.Logf("Result: %s", text)
+
+	_ = wait // suppress unused — dialog may or may not appear
+}

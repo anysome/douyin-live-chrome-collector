@@ -1,0 +1,102 @@
+// model-definition.go.tmpl — Complete model definition with all tag types
+// Use this template when defining ORM models with nutsdb-orm, including
+// primary keys, indexes, custom buckets, timestamps, and soft delete.
+
+package models
+
+import (
+	"time"
+
+	"cnb.cool/svn/pkg/nutsdb-orm"
+)
+
+// ── Basic model with auto-increment ID ────────────────────────────────────
+
+type User struct {
+	nutsorm.TimestampModel                    // auto CreatedAt + UpdatedAt
+	ID       int    `nutsorm:"id,increment"`   // auto-increment primary key (int only)
+	Email    string `nutsorm:"unique"`          // unique index — fast lookup by Email
+	Name     string `nutsorm:"index"`           // non-unique index — query by Name
+	Age      int                             // no index — not queryable via index
+	IsActive bool                            // no index
+}
+
+// ── Full model with soft delete ───────────────────────────────────────────
+
+type Article struct {
+	nutsorm.FullModel                         // CreatedAt + UpdatedAt + DeletedAt (soft delete)
+	ID        int    `nutsorm:"id,increment"`  // auto-increment PK
+	Title     string `nutsorm:"unique"`         // unique index
+	Content   string                          // no index
+	AuthorID  int    `nutsorm:"index"`          // non-unique index — find by author
+	Status    int    `nutsorm:"index"`          // non-unique index — filter by status
+	ViewCount int                            // no index
+}
+
+// ── Model with custom bucket ──────────────────────────────────────────────
+
+type Product struct {
+	nutsorm.TimestampModel
+	ID    int    `nutsorm:"id,increment"`
+	Name  string `nutsorm:"unique"`
+	Price int
+	Category string `nutsorm:"index,bucket:products"` // custom bucket: "products"
+}
+
+// ── Model with multiple indexes ───────────────────────────────────────────
+
+type Order struct {
+	nutsorm.TimestampModel
+	ID         int       `nutsorm:"id,increment"`
+	UserID     int       `nutsorm:"index"`
+	ProductID  int       `nutsorm:"index"`
+	Status     string    `nutsorm:"index"`  // "pending", "shipped", "delivered"
+	TotalPrice int
+	CreatedAt  time.Time // overrides TimestampModel.CreatedAt if needed
+}
+
+// ── Model with omitempty tag ───────────────────────────────────────────────
+// omitempty: skips zero-value fields during partial updates
+
+type Settings struct {
+	nutsorm.TimestampModel
+	ID     int     `nutsorm:"id,increment"`
+	Key    string  `nutsorm:"unique"`
+	Value  string  `nutsorm:",omitempty"`  // won't update if empty string during UpdateFields
+	Config *Config `nutsorm:",omitempty"`  // won't update if nil during UpdateFields
+}
+
+type Config struct {
+	MaxRetries int
+	Timeout    int
+}
+
+// ── Nested/embedded model ─────────────────────────────────────────────────
+
+type BaseDocument struct {
+	nutsorm.FullModel
+	ID      int    `nutsorm:"id,increment"`
+	Title   string `nutsorm:"unique"`
+	Slug    string `nutsorm:"unique"`
+	Content string
+}
+
+type BlogPost struct {
+	BaseDocument                    // embed base fields
+	AuthorID int       `nutsorm:"index"`
+	Tags     []string  // not indexed — use separate join table if needed
+	Featured bool
+}
+
+// ── Tag Reference ─────────────────────────────────────────────────────────
+//
+// Available tags:
+//
+//   nutsorm:"id"            — primary key field (required)
+//   nutsorm:"id,increment"  — auto-increment primary key (int only)
+//   nutsorm:"unique"        — unique index (max 1 record per value)
+//   nutsorm:"index"         — non-unique index (many records per value)
+//   nutsorm:"bucket:name"   — custom bucket name (default: struct name lowercase)
+//   nutsorm:"omitempty"     — skip zero-value in UpdateFields
+//
+// Note: You can combine tags: nutsorm:"unique,bucket:custom"

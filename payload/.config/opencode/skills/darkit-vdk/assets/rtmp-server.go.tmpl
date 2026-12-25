@@ -1,0 +1,225 @@
+// rtmp-server.go.tmpl — RTMP server with publish/play handlers
+// Use this template when you need to receive RTMP streams (publisher) and
+// serve them to viewers (players), or build a custom RTMP-based streaming server.
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"cnb.cool/svn/vdk"
+	"cnb.cool/svn/vdk/av"
+	"cnb.cool/svn/vdk/format"
+	"cnb.cool/svn/vdk/format/rtmp"
+)
+
+func main() {
+	basicRTMPServer()
+	rtmpServerWithPubSub()
+	rtmpServerWithRelay()
+}
+
+// basicRTMPServer creates an RTMP server that accepts publishers and players.
+func basicRTMPServer() {
+	format.RegisterAll()
+
+	server := &rtmp.Server{
+		Addr: ":1935", // CUSTOMIZE: RTMP port
+		HandlePublish: func(conn *rtmp.Conn) {
+			log.Printf("publisher connected: %s\n", conn.URL.Path)
+
+			// Read stream info from publisher
+			streams, err := conn.Streams()
+			if err != nil {
+				log.Printf("failed to read streams: %v", err)
+				return
+			}
+			for i, cd := range streams {
+				log.Printf("  stream[%d]: %s\n", i, cd.Type())
+			}
+
+			// Read packets from publisher
+			for {
+				pkt, err := conn.ReadPacket()
+				if err != nil {
+					if err == io.EOF {
+						log.Println("publisher disconnected")
+					} else {
+						log.Printf("read error: %v", err)
+					}
+					return
+				}
+				// CUSTOMIZE: process packet — write to file, relay, broadcast
+				_ = pkt
+			}
+		},
+		HandlePlay: func(conn *rtmp.Conn) {
+			log.Printf("player connected: %s\n", conn.URL.Path)
+			// CUSTOMIZE: write packets to player
+		},
+	}
+
+	log.Println("RTMP server listening on :1935")
+	if err := server.ListenAndServe(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// rtmpServerWithPubSub builds an RTMP server with pub/sub fan-out.
+// Publishers push packets into a Queue; players read from cursors.
+func rtmpServerWithPubSub() {
+	format.RegisterAll()
+
+	// Stream registry: maps stream keys to pub/sub queues
+	streams := make(map[string]*av.Queue)
+	streams["live/stream"] = av.NewQueue()
+
+	// Configure pub/sub queues
+	for _, q := range streams {
+		q.SetMaxGopCount(2) // keep 2 GOPs buffered for new players
+	}
+
+	server := &rtmp.Server{
+		Addr: ":1935",
+		HandlePublish: func(conn *rtmp.Conn) {
+			key := conn.URL.Path // e.g., "/live/stream"
+			log.Printf("publish: %s", key)
+
+			// Get or create queue for this stream
+			q, ok := streams[key]
+			if !ok {
+				q = av.NewQueue()
+				q.SetMaxGopCount(2)
+				streams[key] = q
+			}
+
+			// Read streams for header
+			codecs, err := conn.Streams()
+			if err != nil {
+				log.Printf("streams error: %v", err)
+				return
+			}
+			q.WriteHeader(codecs)
+
+			// Forward packets to the queue (fan-out to all players)
+			for {
+				pkt, err := conn.ReadPacket()
+				if err != nil {
+					if err == io.EOF {
+						q.Close()
+					}
+					return
+				}
+				q.WritePacket(pkt)
+			}
+		},
+		HandlePlay: func(conn *rtmp.Conn) {
+			key := conn.URL.Path
+			log.Printf("play: %s", key)
+
+			q, ok := streams[key]
+			if !ok {
+				log.Printf("stream not found: %s", key)
+				return
+			}
+
+			// Start from the latest available GOP
+			cursor := q.Latest()
+
+			// Read and write packets to player
+			for {
+				pkt, err := cursor.ReadPacket()
+				if err != nil {
+					if err == io.EOF {
+						log.Println("player disconnected (queue closed)")
+					}
+					return
+				}
+				if err := conn.WritePacket(pkt); err != nil {
+					return
+				}
+			}
+		},
+	}
+
+	log.Println("RTMP server with pub/sub on :1935")
+	if err := server.ListenAndServe(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// rtmpServerWithRelay accepts RTMP publishers and relays to external services.
+func rtmpServerWithRelay() {
+	format.RegisterAll()
+
+	// Active relays (context-managed)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	go func() {
+		<-sigCh
+		cancel()
+	}()
+
+	server := &rtmp.Server{
+		Addr: ":1935",
+		HandlePublish: func(conn *rtmp.Conn) {
+			key := conn.URL.Path
+			log.Printf("publish: %s", key)
+
+			// CUSTOMIZE: set up relay destinations based on stream key
+			destinations := []string{
+				"rtmp://cdn-a.example.com/live" + key,
+				"rtmp://cdn-b.example.com/live" + key,
+			}
+
+			// Start relays (non-blocking)
+			for _, dst := range destinations {
+				go func(dest string) {
+					err := vdk.Relay(ctx, dest, dest)
+					if err != nil {
+						log.Printf("relay to %s failed: %v", dest, err)
+					}
+				}(dst)
+			}
+
+			// Also write to local file for recording
+			// CUSTOMIZE: implement recording with format/mp4 or format/flv
+
+			// Keep reading packets to keep connection alive
+			for {
+				_, err := conn.ReadPacket()
+				if err != nil {
+					return
+				}
+			}
+		},
+		HandlePlay: func(conn *rtmp.Conn) {
+			// CUSTOMIZE: serve from recorded files or pub/sub queue
+		},
+	}
+
+	log.Println("RTMP relay server on :1935")
+	if err := server.ListenAndServe(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// healthCheckEndpoint provides a simple HTTP health endpoint alongside the RTMP server.
+func healthCheckEndpoint() {
+	http.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprint(w, "ok")
+	})
+
+	go http.ListenAndServe(":8080", nil) // CUSTOMIZE: health port
+}

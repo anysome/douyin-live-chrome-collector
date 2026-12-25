@@ -1,0 +1,32 @@
+package main
+
+import (
+	"fmt"
+	"log"
+	"os"
+	"strings"
+
+	"github.com/darkit/machineid"
+)
+
+func init() {
+	machineid.RegisterBindingProvider("disk", func(appID, machineID string) (string, bool, error) {
+		serial := strings.TrimSpace(os.Getenv("DISK_SERIAL"))
+		if serial == "" {
+			return "", false, nil
+		}
+		return serial, true, nil
+	})
+}
+
+func main() {
+	result, err := machineid.UniqueIDResult("com.example.desktop", &machineid.UniqueIDOptions{
+		EnableCustomProviders: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	fmt.Printf("hash=%s\n", result.Hash)
+	fmt.Printf("mode=%s provider=%s\n", result.Mode, result.Provider)
+}

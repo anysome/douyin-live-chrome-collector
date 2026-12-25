@@ -1,0 +1,57 @@
+package main
+
+import (
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/darkit/machineid"
+	"github.com/darkit/machineid/cert"
+)
+
+func main() {
+	binding, err := machineid.ProtectedIDResult("com.example.licensed-app")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	auth, err := cert.NewAuthorizer().
+		WithRuntimeVersion("1.0.0").
+		WithSecurityLevel(1).
+		WithMaxClockSkew(time.Minute).
+		Build()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	req, err := cert.NewClientRequest().
+		WithMachineID(binding.Hash).
+		WithBindingResult(binding).
+		WithExpiry(time.Now().AddDate(1, 0, 0)).
+		WithCompany("Example Co", "Platform").
+		WithContact("Ops", "13800138000", "ops@example.com").
+		WithMinClientVersion("1.0.0").
+		WithValidityDays(365).
+		Build()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	issued, err := auth.IssueClientCert(req)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if err := auth.ValidateCert(issued.CertPEM, binding.Hash); err != nil {
+		log.Fatal(err)
+	}
+
+	clientInfo, err := auth.ExtractClientInfo(issued.CertPEM)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	fmt.Printf("company=%s\n", clientInfo.CompanyName)
+	fmt.Printf("binding_mode=%s provider=%s\n", clientInfo.BindingMode, clientInfo.BindingProvider)
+	fmt.Printf("expires_at=%s\n", clientInfo.ExpiryDate.Format(time.RFC3339))
+}

@@ -1,0 +1,270 @@
+// transaction.go.tmpl — Transaction template with batch operations and rollback safety
+// Use this template when you need atomic multi-record operations, batch
+// processing, or rollback safety with nutsdb-orm.
+
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"cnb.cool/svn/pkg/nutsdb-orm"
+)
+
+type User struct {
+	nutsorm.TimestampModel
+	ID       int    `nutsorm:"id,increment"`
+	Email    string `nutsorm:"unique"`
+	Name     string `nutsorm:"index"`
+	Balance  int
+}
+
+type Account struct {
+	nutsorm.TimestampModel
+	ID      int    `nutsorm:"id,increment"`
+	UserID  int    `nutsorm:"unique"`
+	Balance int    `nutsorm:"index"`
+}
+
+type LedgerEntry struct {
+	nutsorm.TimestampModel
+	ID          int    `nutsorm:"id,increment"`
+	FromUserID  int    `nutsorm:"index"`
+	ToUserID    int    `nutsorm:"index"`
+	Amount      int
+	Description string
+}
+
+func main() {
+	db := openDB()
+	defer db.Close()
+
+	db.Init(&User{})
+	db.Init(&Account{})
+	db.Init(&LedgerEntry{})
+
+	basicTransaction(db)
+	rollbackOnError(db)
+	batchSave(db)
+	transactionWithQuery(db)
+	dataStructureInTransaction(db)
+}
+
+// basicTransaction demonstrates the basic transaction pattern.
+func basicTransaction(db *nutsorm.Node) {
+	// ── Begin writable transaction ────────────────────────────────────────
+	tx, err := db.Begin(true) // true = writable
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// ALWAYS defer rollback — if Commit succeeds, Rollback becomes no-op
+	defer func() {
+		_ = tx.Rollback() // safe to call after Commit (no-op if committed)
+	}()
+
+	// ── Multiple operations in one transaction ───────────────────────────
+	user1 := &User{Email: "alice@example.com", Name: "Alice", Balance: 1000}
+	user2 := &User{Email: "bob@example.com", Name: "Bob", Balance: 500}
+
+	if err := tx.Save(user1); err != nil {
+		log.Fatal(err)
+	}
+	if err := tx.Save(user2); err != nil {
+		log.Fatal(err)
+	}
+
+	account1 := &Account{UserID: user1.ID, Balance: 1000}
+	account2 := &Account{UserID: user2.ID, Balance: 500}
+	_ = tx.Save(account1)
+	_ = tx.Save(account2)
+
+	// ── Commit — all writes become visible atomically ─────────────────────
+	if err := tx.Commit(); err != nil {
+		log.Fatal(err)
+	}
+
+	fmt.Println("Transaction committed successfully")
+}
+
+// rollbackOnError demonstrates proper error handling with automatic rollback.
+func rollbackOnError(db *nutsorm.Node) {
+	tx, _ := db.Begin(true)
+	defer func() { _ = tx.Rollback() }()
+
+	// ── Operation 1 ──────────────────────────────────────────────────────
+	user := &User{Email: "charlie@example.com", Name: "Charlie"}
+	if err := tx.Save(user); err != nil {
+		// Rollback happens automatically via deferred Rollback()
+		log.Fatalf("save failed (rolled back): %v", err)
+	}
+
+	// ── Operation 2 (can fail) ──────────────────────────────────────────
+	account := &Account{UserID: user.ID, Balance: 0}
+	if err := tx.Save(account); err != nil {
+		// Rollback happens automatically
+		log.Fatalf("account save failed (rolled back): %v", err)
+	}
+
+	// ── Only commit if ALL operations succeeded ─────────────────────────
+	if err := tx.Commit(); err != nil {
+		log.Fatalf("commit failed: %v", err)
+	}
+
+	fmt.Println("All operations committed atomically")
+}
+
+// batchSave demonstrates batch operations within a transaction.
+func batchSave(db *nutsorm.Node) {
+	tx, _ := db.Begin(true)
+	defer func() { _ = tx.Rollback() }()
+
+	// ── SaveAll within transaction ───────────────────────────────────────
+	users := []*User{
+		{Email: "user1@example.com", Name: "User 1", Balance: 100},
+		{Email: "user2@example.com", Name: "User 2", Balance: 200},
+		{Email: "user3@example.com", Name: "User 3", Balance: 300},
+	}
+	if err := tx.SaveAll(users); err != nil {
+		log.Fatalf("batch save failed: %v", err)
+	}
+
+	// ── UpdateAll within transaction ─────────────────────────────────────
+	var loadedUsers []User
+	tx.All(&loadedUsers)
+	for _, u := range loadedUsers {
+		u.Balance += 50
+	}
+	_ = tx.UpdateAll(loadedUsers)
+
+	if err := tx.Commit(); err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("Batch saved %d users\n", len(users))
+}
+
+// transactionWithQuery demonstrates querying within a transaction.
+// Queries inside a transaction see uncommitted writes from the same tx.
+func transactionWithQuery(db *nutsorm.Node) {
+	tx, _ := db.Begin(true)
+	defer func() { _ = tx.Rollback() }()
+
+	// ── Write then immediately query (within same tx) ────────────────────
+	tx.Save(&User{Email: "test@example.com", Name: "Test", Balance: 999})
+
+	// Query within the same transaction sees the uncommitted write
+	users, err := nutsorm.Query[User](tx).
+		Eq("Email", "test@example.com").
+		Find()
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("Found %d users in tx (includes uncommitted)\n", len(users))
+
+	// ── Conditional update based on query result ─────────────────────────
+	if len(users) > 0 {
+		users[0].Balance += 100
+		if err := tx.Update(users[0]); err != nil {
+			log.Fatal(err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// dataStructureInTransaction demonstrates using List/Set/ZSet inside
+// a transaction. IMPORTANT: Ensure* must be called before Begin().
+func dataStructureInTransaction(db *nutsorm.Node) {
+	// ── CRITICAL: Call Ensure* BEFORE Begin() ───────────────────────────
+	nutsorm.EnsureList(db, "audit_log")
+	nutsorm.EnsureSet(db, "processed_ids")
+
+	tx, _ := db.Begin(true)
+	defer func() { _ = tx.Rollback() }()
+
+	// ── Use List inside transaction ──────────────────────────────────────
+	type LogEntry struct {
+		Action string `json:"action"`
+		User   string `json:"user"`
+	}
+
+	logList := nutsorm.List[LogEntry](tx, "audit_log")
+	logList.Push(LogEntry{Action: "transfer", User: "alice"})
+
+	// ── Use Set inside transaction ───────────────────────────────────────
+	processed := nutsorm.Set[string](tx, "processed_ids")
+	processed.Add("txn_001", "txn_002")
+
+	// ── Combined: KV + DS operations ─────────────────────────────────────
+	tx.Save(&LedgerEntry{
+		FromUserID:  1,
+		ToUserID:    2,
+		Amount:      100,
+		Description: "Transfer",
+	})
+
+	if err := tx.Commit(); err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println("Transaction with data structures committed")
+}
+
+// ── Common patterns ──────────────────────────────────────────────────────
+
+// transferFunds demonstrates a realistic fund transfer with rollback safety.
+func transferFunds(db *nutsorm.Node, fromID, toID, amount int) error {
+	tx, err := db.Begin(true)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	// Load accounts
+	var fromAcc, toAcc Account
+	if err := tx.FindByID(fromID, &fromAcc); err != nil {
+		return fmt.Errorf("source account not found: %w", err)
+	}
+	if err := tx.FindByID(toID, &toAcc); err != nil {
+		return fmt.Errorf("destination account not found: %w", err)
+	}
+
+	// Check balance
+	if fromAcc.Balance < amount {
+		return fmt.Errorf("insufficient balance: have %d, need %d", fromAcc.Balance, amount)
+	}
+
+	// Transfer
+	fromAcc.Balance -= amount
+	toAcc.Balance += amount
+
+	if err := tx.Update(fromAcc); err != nil {
+		return err
+	}
+	if err := tx.Update(toAcc); err != nil {
+		return err
+	}
+
+	// Record ledger entry
+	entry := &LedgerEntry{
+		FromUserID:  fromID,
+		ToUserID:    toID,
+		Amount:      amount,
+		Description: "fund transfer",
+	}
+	if err := tx.Save(entry); err != nil {
+		return err
+	}
+
+	// Commit everything atomically
+	return tx.Commit()
+}
+
+func openDB() *nutsorm.Node {
+	db, err := nutsorm.Open("/data/appdb", nutsorm.WithHighPerformance())
+	if err != nil {
+		log.Fatal(err)
+	}
+	return db
+}

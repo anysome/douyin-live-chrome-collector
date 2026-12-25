@@ -1,0 +1,203 @@
+// timeseries.go.tmpl — TimeSeries usage with retention, aggregation
+// Use this template when storing and querying time-series data such as
+// metrics, sensor readings, performance data, or any numeric data over time.
+
+package main
+
+import (
+	"fmt"
+	"log"
+	"time"
+
+	"cnb.cool/svn/pkg/nutsdb-orm"
+	"cnb.cool/svn/pkg/nutsdb-orm/ts"
+)
+
+type MetricPoint struct {
+	Value float64 `json:"value"`
+	Host  string  `json:"host"`
+}
+
+func main() {
+	db := openDB()
+	defer db.Close()
+
+	// ── IMPORTANT: Ensure TimeSeries before transactional usage ──────────
+	nutsorm.EnsureTimeSeries(db, "cpu_usage")
+	nutsorm.EnsureTimeSeries(db, "request_latency")
+
+	basicTimeSeries(db)
+	queriesAndAggregation(db)
+	retentionAndCleanup(db)
+	timeSeriesAny(db)
+}
+
+// ── Basic TimeSeries (numeric types, binary encoding) ────────────────────
+
+func basicTimeSeries(db *nutsorm.Node) {
+	// Create a TimeSeries for numeric data
+	// Binary encoding is ~5x faster than JSON for numeric types
+	metrics := nutsorm.TimeSeries[float64](db, "cpu_usage").
+		WithRetention(24 * time.Hour). // auto-delete data older than 24h
+		WithMaxPoints(10000)           // max data points to keep
+
+	// ── Write (auto-timestamp) ───────────────────────────────────────────
+	metrics.Write(75.5)
+	metrics.Write(80.2)
+	metrics.Write(62.1)
+	metrics.Write(91.3)
+
+	// ── Write at explicit time ───────────────────────────────────────────
+	metrics.WriteAt(time.Now().Add(-30*time.Minute), 55.0)
+
+	// ── Batch write ──────────────────────────────────────────────────────
+	now := time.Now()
+	points := []ts.Point[float64]{
+		{Time: now.Add(-5 * time.Minute), Value: 70.0},
+		{Time: now.Add(-4 * time.Minute), Value: 72.5},
+		{Time: now.Add(-3 * time.Minute), Value: 78.0},
+		{Time: now.Add(-2 * time.Minute), Value: 81.3},
+		{Time: now.Add(-1 * time.Minute), Value: 76.8},
+	}
+	_ = metrics.WriteBatch(points)
+
+	// ── Read latest value ────────────────────────────────────────────────
+	latest, err := metrics.Latest()
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("Latest: %.1f at %s\n", latest.Value, latest.Time.Format(time.RFC3339))
+
+	// ── Read oldest value ────────────────────────────────────────────────
+	oldest, _ := metrics.Oldest()
+	fmt.Printf("Oldest: %.1f at %s\n", oldest.Value, oldest.Time.Format(time.RFC3339))
+}
+
+// ── Queries and Aggregation ───────────────────────────────────────────────
+
+func queriesAndAggregation(db *nutsorm.Node) {
+	metrics := nutsorm.TimeSeries[float64](db, "cpu_usage").
+		WithRetention(24 * time.Hour)
+
+	// ── Range query ──────────────────────────────────────────────────────
+	start := time.Now().Add(-1 * time.Hour)
+	end := time.Now()
+
+	points, _ := metrics.Range(start, end).Find()
+	fmt.Printf("Points in last hour: %d\n", len(points))
+
+	// ── Last N points ────────────────────────────────────────────────────
+	points, _ = metrics.LastN(100).Find()
+	fmt.Printf("Last 100 points: %d\n", len(points))
+
+	// ── First N points ───────────────────────────────────────────────────
+	points, _ = metrics.FirstN(10).Find()
+	fmt.Printf("First 10 points: %d\n", len(points))
+
+	// ── Last N with time window ──────────────────────────────────────────
+	points, _ = metrics.Last(time.Hour).Find()
+	fmt.Printf("Last hour points: %d\n", len(points))
+
+	// ── Count ────────────────────────────────────────────────────────────
+	count, _ := metrics.Last(time.Hour).Count()
+	fmt.Printf("Count (last hour): %d\n", count)
+
+	// ── Values only (no timestamps) ─────────────────────────────────────
+	values, _ := metrics.Last(time.Hour).Values()
+	fmt.Printf("Values: %v\n", values[:min(5, len(values))])
+
+	// ── All points ───────────────────────────────────────────────────────
+	points, _ = metrics.All().Find()
+
+	// ── Aggregation (package-level functions) ────────────────────────────
+	sum, _ := ts.Sum(metrics.Last(time.Hour))
+	fmt.Printf("Sum (1h): %.1f\n", sum)
+
+	avg, _ := ts.Avg(metrics.Last(time.Hour))
+	fmt.Printf("Avg (1h): %.1f\n", avg)
+
+	min, _ := ts.Min(metrics.Last(time.Hour))
+	fmt.Printf("Min (1h): %.1f\n", min)
+
+	max, _ := ts.Max(metrics.Last(time.Hour))
+	fmt.Printf("Max (1h): %.1f\n", max)
+
+	// ── Statistics (all aggregations at once) ────────────────────────────
+	stats, _ := ts.Statistics(metrics.All())
+	fmt.Printf("Stats: Count=%d Sum=%.1f Avg=%.1f Min=%.1f Max=%.1f\n",
+		stats.Count, stats.Sum, stats.Avg, stats.Min, stats.Max)
+
+	// ── Query method chaining (alternative syntax) ───────────────────────
+	avg2, _ := metrics.Last(time.Hour).Avg()
+	fmt.Printf("Avg (method): %.1f\n", avg2)
+}
+
+// ── Retention and Cleanup ─────────────────────────────────────────────────
+
+func retentionAndCleanup(db *nutsorm.Node) {
+	metrics := nutsorm.TimeSeries[float64](db, "request_latency").
+		WithRetention(7 * 24 * time.Hour). // keep 7 days
+		WithMaxPoints(100000)              // max 100k points
+
+	// ── Trim to time range ───────────────────────────────────────────────
+	start := time.Now().Add(-24 * time.Hour)
+	end := time.Now().Add(-1 * time.Hour)
+	_ = metrics.Trim(start, end) // remove data between start and end
+
+	// ── Clear all data ───────────────────────────────────────────────────
+	_ = metrics.Clear()
+
+	// ── Retention auto-cleanup ───────────────────────────────────────────
+	// WithRetention auto-deletes old data on Write/WriteBatch
+	// This happens lazily — old points are cleaned up during writes
+	metrics.Write(123.4) // may trigger cleanup of expired points
+
+	_ = end
+}
+
+// ── TimeSeriesAny (any type, MsgPack encoded) ─────────────────────────────
+
+func timeSeriesAny(db *nutsorm.Node) {
+	type SensorReading struct {
+		Temperature float64 `json:"temperature"`
+		Humidity    float64 `json:"humidity"`
+		Location    string  `json:"location"`
+	}
+
+	// TimeSeriesAny supports any struct type (MsgPack encoded)
+	sensors := nutsorm.TimeSeriesAny[SensorReading](db, "sensor_data").
+		WithRetention(24 * time.Hour)
+
+	// ── Write ────────────────────────────────────────────────────────────
+	sensors.Write(SensorReading{
+		Temperature: 22.5,
+		Humidity:    65.0,
+		Location:    "datacenter-1",
+	})
+
+	// ── Read ─────────────────────────────────────────────────────────────
+	points, _ := sensors.Last(time.Hour).Find()
+	for _, p := range points {
+		fmt.Printf("  [%s] temp=%.1f hum=%.1f @ %s\n",
+			p.Time.Format("15:04:05"),
+			p.Value.Temperature,
+			p.Value.Humidity,
+			p.Value.Location,
+		)
+	}
+
+	// ── Available operations (subset of numeric TimeSeries) ─────────────
+	sensors.Count()
+	sensors.Latest()
+	sensors.Oldest()
+	sensors.Clear()
+	sensors.Trim(time.Now().Add(-24*time.Hour), time.Now())
+}
+
+func openDB() *nutsorm.Node {
+	db, err := nutsorm.Open("/data/appdb", nutsorm.WithHighPerformance())
+	if err != nil {
+		log.Fatal(err)
+	}
+	return db
+}

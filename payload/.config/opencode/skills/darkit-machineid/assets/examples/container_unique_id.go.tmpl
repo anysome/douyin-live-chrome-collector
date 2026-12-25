@@ -1,0 +1,61 @@
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/darkit/machineid"
+)
+
+func main() {
+	appID := "com.example.workload"
+	containerCombine := machineid.ContainerHintCombineAll
+	hostCombine := machineid.ContainerHintCombineFirst
+
+	containerResult, err := machineid.UniqueIDResult(appID, &machineid.UniqueIDOptions{
+		EnableContainer: true,
+		ContainerConfig: &machineid.ContainerBindingConfig{
+			Mode:                machineid.ContainerBindingContainer,
+			PreferHostHardware:  false,
+			FallbackToContainer: true,
+			PersistentVolume:    "/var/lib/example-app",
+			HintCombineMode:     &containerCombine,
+		},
+		Mode:                  machineid.UniqueIDModeContainer,
+		EnableCustomProviders: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	hostResult, err := machineid.UniqueIDResult(appID, &machineid.UniqueIDOptions{
+		EnableContainer: true,
+		ContainerConfig: &machineid.ContainerBindingConfig{
+			Mode:                machineid.ContainerBindingHost,
+			PreferHostHardware:  true,
+			FallbackToContainer: false,
+			HintCombineMode:     &hostCombine,
+		},
+		Mode:                  machineid.UniqueIDModeHost,
+		EnableCustomProviders: true,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	fmt.Printf("container_hash=%s\n", containerResult.Hash)
+	fmt.Printf("container_mode=%s provider=%s container_scope=%s container_id=%s\n",
+		containerResult.Mode,
+		containerResult.Provider,
+		containerResult.ContainerMode,
+		containerResult.ContainerID,
+	)
+
+	fmt.Printf("host_hash=%s\n", hostResult.Hash)
+	fmt.Printf("host_mode=%s provider=%s container_scope=%s container_id=%s\n",
+		hostResult.Mode,
+		hostResult.Provider,
+		hostResult.ContainerMode,
+		hostResult.ContainerID,
+	)
+}

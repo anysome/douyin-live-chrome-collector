@@ -1,0 +1,194 @@
+// request-hijack.go.tmpl
+// HijackRouter template for intercepting/modifying requests and mocking APIs.
+// Covers: request logging, response modification, API mocking, header injection,
+// resource blocking, and request/response body inspection.
+//
+// Customize: URL patterns, mock responses, request/response handlers.
+
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"strings"
+
+	"github.com/go-rod/rod"
+)
+
+func main() {
+	browser := rod.New().MustConnect()
+	defer browser.MustClose()
+
+	page := browser.MustPage("https://example.com")
+
+	// =========================================================================
+	// 1. Request Logging — Log all API requests
+	// =========================================================================
+
+	router := browser.HijackRequests()
+	defer router.MustStop()
+
+	router.MustAdd("*/api/*", func(ctx *rod.Hijack) {
+		// Log request details
+		log.Printf("[REQ] %s %s", ctx.Request.Method(), ctx.Request.URL().String())
+
+		// Load the real response
+		_ = ctx.LoadResponse(http.DefaultClient, true)
+
+		// Log response status
+		log.Printf("[RES] %d", ctx.Response.Status())
+
+		// You can inspect/modify response headers and body here
+		ctx.Response.SetHeader("X-Debug", "rod-hijack")
+	})
+
+	// =========================================================================
+	// 2. API Mocking — Return fake JSON responses
+	// =========================================================================
+
+	router.MustAdd("**/api/users", func(ctx *rod.Hijack) {
+		// Only intercept GET requests
+		if ctx.Request.Method() != "GET" {
+			_ = ctx.LoadResponse(http.DefaultClient, true)
+			return
+		}
+
+		// Return mock JSON
+		mockData := map[string]interface{}{
+			"users": []map[string]string{
+				{"id": "1", "name": "Alice", "email": "alice@example.com"},
+				{"id": "2", "name": "Bob", "email": "bob@example.com"},
+			},
+			"total": 2,
+		}
+
+		body, _ := json.Marshal(mockData)
+		ctx.Response.SetHeader("Content-Type", "application/json")
+		ctx.Response.SetBody(string(body))
+	})
+
+	// =========================================================================
+	// 3. API Mocking — Simulate errors
+	// =========================================================================
+
+	router.MustAdd("**/api/error", func(ctx *rod.Hijack) {
+		ctx.Response.Fail(http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+	})
+
+	// =========================================================================
+	// 4. Response Body Modification — Inject data into JS responses
+	// =========================================================================
+
+	router.MustAdd("*.js", func(ctx *rod.Hijack) {
+		_ = ctx.LoadResponse(http.DefaultClient, true)
+
+		// Append a debug log to all JS files
+		original := ctx.Response.Body()
+		ctx.Response.SetBody(original + "\nconsole.log('[ROD] Script loaded: " +
+			ctx.Request.URL().Path + "')")
+	})
+
+	// =========================================================================
+	// 5. Request Header Injection — Add auth tokens or custom headers
+	// =========================================================================
+
+	router.MustAdd("**/api/protected/*", func(ctx *rod.Hijack) {
+		// Inject an authorization header into outgoing requests
+		ctx.Request.Req().Header.Set("Authorization", "Bearer mock-token-12345")
+		ctx.Request.Req().Header.Set("X-Custom-Header", "rod-hijack")
+
+		// Load and return the real response
+		_ = ctx.LoadResponse(http.DefaultClient, true)
+	})
+
+	// =========================================================================
+	// 6. Request Body Inspection — Log POST/PUT request payloads
+	// =========================================================================
+
+	router.MustAdd("**/api/submit", func(ctx *rod.Hijack) {
+		if ctx.Request.Method() == "POST" || ctx.Request.Method() == "PUT" {
+			// Read and log the request body
+			body := ctx.Request.Body()
+			log.Printf("[REQ BODY] %s", string(body))
+
+			// Parse JSON body if needed
+			var payload map[string]interface{}
+			if err := json.Unmarshal([]byte(body), &payload); err == nil {
+				log.Printf("[PARSED] %+v", payload)
+			}
+		}
+		_ = ctx.LoadResponse(http.DefaultClient, true)
+	})
+
+	// =========================================================================
+	// 7. Resource Blocking — Block images, ads, tracking scripts
+	// =========================================================================
+
+	// Block specific resource types (e.g., images for faster loading)
+	router.MustAdd("*", func(ctx *rod.Hijack) {
+		resourceType := ctx.Request.Type()
+		if resourceType == proto.NetworkResourceTypeImage {
+			ctx.Response.Fail("blocked", http.StatusNotFound)
+			return
+		}
+		_ = ctx.LoadResponse(http.DefaultClient, true)
+	})
+
+	// Block specific URL patterns (e.g., analytics, ads)
+	blockPatterns := []string{
+		"*/analytics*",
+		"*/tracking*",
+		"*/ads/*",
+		"*.doubleclick.net/*",
+		"*.googlesyndication.com/*",
+	}
+	for _, pattern := range blockPatterns {
+		p := pattern // capture loop variable
+		router.MustAdd(p, func(ctx *rod.Hijack) {
+			ctx.Response.Fail("blocked", http.StatusNotFound)
+		})
+	}
+
+	// =========================================================================
+	// 8. Delay Simulation — Add latency to API calls (for testing)
+	// =========================================================================
+
+	router.MustAdd("**/api/slow-endpoint", func(ctx *rod.Hijack) {
+		// Use a custom HTTP client with a timeout
+		client := &http.Client{
+			// No custom transport needed — LoadResponse handles it
+		}
+		_ = ctx.LoadResponse(client, true)
+	})
+
+	// =========================================================================
+	// Start the hijack router
+	// =========================================================================
+
+	go router.Run()
+
+	// Now navigate and interact — all requests pass through the router
+	page.MustNavigate("https://example.com").MustWaitStable()
+
+	// =========================================================================
+	// 9. Page-level Hijack — Only intercept requests from a specific page
+	// =========================================================================
+
+	// You can also scope hijacking to a single page instead of the entire browser:
+	//
+	// pageRouter := page.HijackRequests()
+	// defer pageRouter.MustStop()
+	//
+	// pageRouter.MustAdd("**/api/page-specific/*", func(ctx *rod.Hijack) {
+	//     ctx.Response.SetHeader("Content-Type", "application/json")
+	//     ctx.Response.SetBody(`{"mock": true}`)
+	// })
+	// go pageRouter.Run()
+
+	_ = io.EOF // suppress unused import
+	_ = strings.TrimSpace
+	fmt.Println("Hijack router running. Navigate to pages to see intercepted requests.")
+}

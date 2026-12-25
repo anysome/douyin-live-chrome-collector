@@ -1,0 +1,38 @@
+// 模板：Prometheus 指标 HTTP 端点（管理器级 + 各会话级 + 延迟分位 p50/p90/p95/p99）
+package main
+
+import (
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+
+	"github.com/darkit/mqttx"
+)
+
+func main() {
+	m := mqttx.NewSessionManager()
+	defer m.Close()
+
+	exporter := mqttx.NewPrometheusExporter("mqtt",
+		mqttx.WithLabels(map[string]string{"env": "prod", "region": "cn-east-1"}))
+
+	http.HandleFunc("/metrics", func(w http.ResponseWriter, r *http.Request) {
+		var sb strings.Builder
+		sb.WriteString(exporter.Export(m.Metrics())) // 管理器级
+		for _, name := range m.ListSessions() {       // 各会话级
+			if sess, err := m.Session(name); err == nil {
+				sb.WriteString(exporter.ExportWithSession(name, sess.Metrics()))
+			}
+		}
+		fmt.Fprint(w, sb.String())
+	})
+	go func() { log.Println("metrics on :2112"); _ = http.ListenAndServe(":2112", nil) }()
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	<-sig
+}

@@ -1,0 +1,50 @@
+// 模板：生产级骨架（信号监听 + 优雅关闭）
+// 用法：复制后替换 broker 地址、认证、会话名、订阅 topic。
+// 这是模板（.go.tmpl），含示例占位值，改完即可 go run。
+package main
+
+import (
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/darkit/mqttx"
+)
+
+func main() {
+	m := mqttx.NewSessionManager()
+
+	// AddSession 内部已包含连接，无需单独 Connect
+	opts, err := mqttx.QuickConnect("app-session", "tcp://broker.example.com:1883").
+		Auth("username", "password"). // 替换为你的认证
+		KeepAlive(60).
+		AutoReconnect().
+		Timeouts(10, 30).
+		Build()
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := m.AddSession(opts); err != nil {
+		log.Fatal(err)
+	}
+	// 异步连接，发布/订阅前必须等
+	if err := m.WaitForAllSessions(30 * time.Second); err != nil {
+		log.Fatal(err)
+	}
+
+	// Route 必须 defer Stop，否则订阅泄漏
+	route := m.Handle("app/events/+", func(msg *mqttx.Message) { // 替换为你的 topic filter
+		log.Printf("event %s: %s", msg.Topic, msg.PayloadString())
+	})
+	defer route.Stop()
+
+	// 优雅关闭：收到信号后按顺序释放
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	<-sigCh
+
+	route.Stop()
+	m.Close() // 终态：断开全部会话 + 释放存储；之后 AddSession 返回 ErrManagerClosed
+}

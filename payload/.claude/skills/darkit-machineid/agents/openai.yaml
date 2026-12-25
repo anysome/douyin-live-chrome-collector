@@ -1,0 +1,8 @@
+interface:
+  display_name: "Darkit MachineID"
+  short_description: "github.com/darkit/machineid 机器标识与授权 skill"
+  default_prompt: "Use $darkit-machineid to work on a `github.com/darkit/machineid` integration, binding strategy, container-aware identity flow, or `cert` authorization task."
+
+policy:
+  allow_implicit_invocation: true
+

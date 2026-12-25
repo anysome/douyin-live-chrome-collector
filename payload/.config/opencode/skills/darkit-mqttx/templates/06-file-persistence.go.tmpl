@@ -1,0 +1,46 @@
+// 模板：文件持久化（订阅列表落盘，进程重启后恢复）
+// 边界：仅持久化订阅列表。QoS 1/2 离线消息的可靠性靠 broker CleanSession=false + Paho Store。
+package main
+
+import (
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/darkit/mqttx"
+)
+
+func main() {
+	m := mqttx.NewSessionManager()
+	defer m.Close()
+
+	opts, err := mqttx.NewSessionBuilder("persisted").
+		Brokers("tcp://broker.example.com:1883").
+		ClientID("device-001"). // 持久化需稳定 ClientID
+		PersistentSession(true).
+		FileStorage("/var/lib/mqttx/sessions"). // 原子写 + 路径 sanitize
+		AutoReconnect().
+		Build()
+	if err != nil {
+		log.Fatal(err)
+	}
+	// CleanSession=false 让 broker 也保留会话，二者配合才完整恢复
+	opts.ConnectProps.CleanSession = false
+	opts.ConnectProps.ResumeSubs = true
+
+	if err := m.AddSession(opts); err != nil {
+		log.Fatal(err)
+	}
+	_ = m.WaitForAllSessions(30 * time.Second)
+
+	route := m.Handle("device/+/cmd", func(msg *mqttx.Message) {
+		log.Printf("cmd %s: %s", msg.Topic, msg.PayloadString())
+	})
+	defer route.Stop()
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	<-sig
+}

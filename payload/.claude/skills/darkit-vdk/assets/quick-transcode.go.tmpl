@@ -1,0 +1,104 @@
+// quick-transcode.go.tmpl — QuickTranscode one-liner template
+// Use this template for minimal-boilerplate transcoding with QuickTranscode struct.
+
+package main
+
+import (
+	"context"
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"cnb.cool/svn/vdk"
+	"cnb.cool/svn/vdk/format"
+)
+
+func main() {
+	basicQuickTranscode()
+	quickTranscodeWithConfig()
+	quickTranscodeH265()
+}
+
+// basicQuickTranscode uses the simplest possible transcoding approach.
+func basicQuickTranscode() {
+	format.RegisterAll()
+
+	ctx, cancel := signalContext()
+	defer cancel()
+
+	// Minimal QuickTranscode — auto-detects input/output formats
+	err := vdk.Transcode(ctx, "input.mp4", "output.flv")
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+
+// quickTranscodeWithConfig uses the QuickTranscode struct for more control.
+func quickTranscodeWithConfig() {
+	format.RegisterAll()
+
+	ctx, cancel := signalContext()
+	defer cancel()
+
+	// QuickTranscode with video configuration
+	err := vdk.QuickTranscode{
+		Input:  "input.mp4",                       // CUSTOMIZE
+		Output: "output.flv",                       // CUSTOMIZE
+		Video: vdk.VideoConfig{
+			Codec:   vdk.VideoH264,
+			Bitrate: 2_500_000,                    // 2.5 Mbps
+			Width:   1280,
+			Height:  720,
+			Preset:  vdk.PresetMedium,
+			Hardware: vdk.HWAuto,                  // auto-detect hardware
+		},
+		Audio: vdk.AudioConfig{
+			Codec:   vdk.AudioAAC,
+			Bitrate: 128_000,                      // 128 kbps
+		},
+		FFmpegPath: "/usr/bin/ffmpeg",              // CUSTOMIZE or use VDK_FFMPEG_PATH env
+	}.Run(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+
+// quickTranscodeH265 transcodes to H.265/HEVC for better compression at same quality.
+func quickTranscodeH265() {
+	format.RegisterAll()
+
+	ctx, cancel := signalContext()
+	defer cancel()
+
+	err := vdk.QuickTranscode{
+		Input:  "input.mp4",
+		Output: "output_h265.mp4",
+		Video: vdk.VideoConfig{
+			Codec:   vdk.VideoH265,               // H.265/HEVC — ~40% smaller than H.264
+			Bitrate: 1_500_000,                    // lower bitrate needed for same quality
+			Width:   1920,
+			Height:  1080,
+			Preset:  vdk.PresetMedium,
+		},
+		Audio: vdk.AudioConfig{
+			Codec:   vdk.AudioAAC,
+			Bitrate: 128_000,
+		},
+	}.Run(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+
+// signalContext creates a context that cancels on SIGINT/SIGTERM.
+func signalContext() (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(context.Background())
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	go func() {
+		<-sigCh
+		cancel()
+	}()
+	return ctx, cancel
+}

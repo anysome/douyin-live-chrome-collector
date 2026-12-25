@@ -1,0 +1,227 @@
+// screenshot-pdf.go.tmpl
+// Screenshot and PDF generation template.
+// Covers: viewport screenshots, full-page screenshots, element-specific screenshots,
+// scroll screenshots, PDF generation with custom options, and batch operations.
+//
+// Customize: URL, output paths, page size, element selectors.
+
+package main
+
+import (
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/go-rod/rod"
+	"github.com/go-rod/rod/lib/proto"
+	"github.com/go-rod/rod/lib/utils"
+)
+
+func main() {
+	browser := rod.New().MustConnect()
+	defer browser.MustClose()
+
+	outputDir := "./screenshots"
+	os.MkdirAll(outputDir, 0755)
+
+	page := browser.MustPage("https://example.com")
+	page.MustWaitStable()
+
+	// =========================================================================
+	// 1. Viewport Screenshot — Captures what's currently visible
+	// =========================================================================
+
+	screenshotPath := filepath.Join(outputDir, "viewport.png")
+	page.MustScreenshot(screenshotPath)
+	fmt.Printf("Viewport screenshot saved: %s\n", screenshotPath)
+
+	// With custom quality (JPEG format, 0-100)
+	// screenshotData, err := page.Screenshot(true, &proto.PageCaptureScreenshot{
+	//     Format:  proto.PageCaptureScreenshotFormatJpeg,
+	//     Quality: utils.Int(85),
+	// })
+	// os.WriteFile("viewport.jpg", screenshotData, 0644)
+
+	// =========================================================================
+	// 2. Full-Page Screenshot — Captures entire scrollable page
+	// =========================================================================
+
+	fullPagePath := filepath.Join(outputDir, "fullpage.png")
+	page.MustScreenshotFullPage(fullPagePath)
+	fmt.Printf("Full-page screenshot saved: %s\n", fullPagePath)
+
+	// With custom options
+	// fullData, err := page.ScreenshotFullPage(true, &proto.PageCaptureScreenshot{
+	//     Format:  proto.PageCaptureScreenshotFormatPng,
+	//     Quality: utils.Int(90),
+	// })
+	// os.WriteFile("fullpage.png", fullData, 0644)
+
+	// =========================================================================
+	// 3. Element-Specific Screenshot
+	// =========================================================================
+
+	// Screenshot a specific element (auto-scrolls into view)
+	// heroPath := filepath.Join(outputDir, "hero.png")
+	// page.MustElement(".hero-section").MustScreenshot(heroPath)
+	// fmt.Printf("Element screenshot saved: %s\n", heroPath)
+
+	// Screenshot all images on the page
+	// images := page.MustElements("img")
+	// for i, img := range images {
+	//     path := filepath.Join(outputDir, fmt.Sprintf("img_%d.png", i))
+	//     img.MustScreenshot(path)
+	// }
+
+	// =========================================================================
+	// 4. Scroll Screenshot — Programmatically scroll and capture
+	// =========================================================================
+
+	// ScrollScreenshot takes a full-page screenshot by scrolling the page
+	// and stitching the images together automatically.
+	scrollData, err := page.ScrollScreenshot(&rod.ScrollScreenshotOptions{
+		Format:  proto.PageCaptureScreenshotFormatPng,
+		Quality: utils.Int(90),
+	})
+	if err != nil {
+		log.Printf("Scroll screenshot error: %v", err)
+	} else {
+		scrollPath := filepath.Join(outputDir, "scroll.png")
+		os.WriteFile(scrollPath, scrollData, 0644)
+		fmt.Printf("Scroll screenshot saved: %s (%d bytes)\n", scrollPath, len(scrollData))
+	}
+
+	// =========================================================================
+	// 5. PDF Generation — Basic
+	// =========================================================================
+
+	pdfPath := filepath.Join(outputDir, "page.pdf")
+	page.MustPDF(pdfPath)
+	fmt.Printf("PDF saved: %s\n", pdfPath)
+
+	// =========================================================================
+	// 6. PDF Generation — With Custom Options
+	// =========================================================================
+
+	// Advanced PDF options
+	// pdfData, err := page.PDF(true, &proto.PagePrintToPDF{
+	//     // Page size: "Letter", "Legal", "Tabloid", "A3", "A4", "A5"
+	//     PaperWidth:  8.5,   // inches (Letter)
+	//     PaperHeight: 11.0,  // inches (Letter)
+	//
+	//     // Margins in inches
+	//     MarginTop:    0.4,
+	//     MarginBottom: 0.4,
+	//     MarginLeft:   0.4,
+	//     MarginRight:  0.4,
+	//
+	//     // Scale factor (0.1 - 2.0)
+	//     Scale: 1.0,
+	//
+	//     // Whether to print background graphics
+	//     PrintBackground: true,
+	//
+	//     // Page ranges: e.g., "1-5"
+	//     PageRanges: "",
+	//
+	//     // Landscape orientation
+	//     Landscape: false,
+	//
+	//     // Prefer CSS page size over custom size
+	//     PreferCSSPageSize: false,
+	//
+	//     // Header/footer templates
+	//     DisplayHeaderFooter: true,
+	//     HeaderTemplate:       "<div style='font-size:10px;text-align:center;width:100%'>Header</div>",
+	//     FooterTemplate:       "<div style='font-size:10px;text-align:center;width:100%'>Page <span class='pageNumber'></span> of <span class='totalPages'></span></div>",
+	// })
+	// if err != nil {
+	//     log.Fatalf("PDF error: %v", err)
+	// }
+	// os.WriteFile("custom.pdf", pdfData, 0644)
+
+	// =========================================================================
+	// 7. Device Emulation Screenshots
+	// =========================================================================
+
+	// Capture screenshots at different device sizes
+	// viewports := []struct {
+	//     name   string
+	//     width  int64
+	//     height int64
+	//     scale  float64
+	// }{
+	//     {"desktop", 1920, 1080, 1.0},
+	//     {"tablet", 768, 1024, 1.0},
+	//     {"mobile", 375, 667, 2.0},
+	// }
+	//
+	// for _, vp := range viewports {
+	//     page.MustSetViewport(vp.width, vp.height, vp.scale, false)
+	//     page.MustNavigate("https://example.com").MustWaitStable()
+	//     path := filepath.Join(outputDir, fmt.Sprintf("%s.png", vp.name))
+	//     page.MustScreenshotFullPage(path)
+	//     fmt.Printf("Screenshot [%s]: %s\n", vp.name, path)
+	// }
+
+	// =========================================================================
+	// 8. Batch Screenshots — Multiple URLs
+	// =========================================================================
+
+	// urls := []string{
+	//     "https://example.com",
+	//     "https://example.com/about",
+	//     "https://example.com/contact",
+	// }
+	//
+	// for _, url := range urls {
+	//     page.MustNavigate(url).MustWaitStable()
+	//     name := sanitizeForFilename(url)
+	//     path := filepath.Join(outputDir, name+".png")
+	//     page.MustScreenshotFullPage(path)
+	//     fmt.Printf("Screenshot: %s -> %s\n", url, path)
+	// }
+
+	// =========================================================================
+	// 9. Screencast — Capture video frames in real-time
+	// =========================================================================
+
+	// frames := page.MustStartScreencast(&rod.ScreencastOptions{
+	//     Format:     proto.PageStartScreencastFormatJpeg,
+	//     Quality:    utils.Int(80),
+	//     MaxWidth:   utils.Int(1920),
+	//     MaxHeight:  utils.Int(1080),
+	//     EveryNthFrame: utils.Int(1),
+	// })
+	//
+	// frameCount := 0
+	// for frame := range frames {
+	//     path := filepath.Join(outputDir, fmt.Sprintf("frame_%04d.jpg", frameCount))
+	//     os.WriteFile(path, frame, 0644)
+	//     frameCount++
+	//     if frameCount >= 100 { // capture 100 frames then stop
+	//         break
+	//     }
+	// }
+	// page.MustStopScreencast()
+
+	_ = strings.TrimSpace  // suppress unused
+	_ = regexp.MustCompile // suppress unused
+	fmt.Println("Screenshot/PDF template ready.")
+}
+
+// sanitizeForFilename converts a URL to a safe filename.
+func sanitizeForFilename(url string) string {
+	// Remove protocol and special characters
+	name := regexp.MustCompile(`https?://`).ReplaceAllString(url, "")
+	name = strings.ReplaceAll(name, "/", "_")
+	name = strings.ReplaceAll(name, ".", "_")
+	name = strings.TrimRight(name, "_")
+	if name == "" {
+		name = "page"
+	}
+	return name
+}

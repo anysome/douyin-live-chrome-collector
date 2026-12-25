@@ -1,0 +1,224 @@
+// kv-client.go.tmpl — KV client usage with OpenGlobalClient, Get/Put/List operations
+// Use this template when working with the EdgeOne Pages KV data-plane client
+// for basic read/write/list operations.
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+	"time"
+
+	kv "cnb.cool/svn/kv"
+)
+
+func main() {
+	basicClientUsage()
+	stringOperations()
+	jsonOperations()
+	paginatedList()
+	errorHandling()
+}
+
+// basicClientUsage demonstrates creating a client and basic Get/Put/Delete.
+func basicClientUsage() {
+	ctx := context.Background()
+
+	// ── Open a client using the one-shot helper (recommended) ─────────────
+	// CUSTOMIZE: replace TOKEN and project ID
+	client, err := kv.OpenGlobalClient(ctx, "YOUR_TOKEN",
+		kv.WithPlaneProjectID("pages-xxxx"),
+		kv.WithPlaneBindingName("kvdb"),
+		kv.WithPlaneClientOptions(
+			kv.WithConnectTimeout(10*time.Second),
+			kv.WithCommandTimeout(10*time.Second),
+		),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer client.Close()
+
+	// ── Put (binary-safe) ─────────────────────────────────────────────────
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	err = client.Put(ctx, "greeting", []byte("Hello, KV!"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// ── Get (binary) ──────────────────────────────────────────────────────
+	val, found, err := client.Get(ctx, "greeting")
+	if err != nil {
+		log.Fatal(err)
+	}
+	if found {
+		fmt.Printf("Value: %s\n", string(val))
+	} else {
+		fmt.Println("Key not found")
+	}
+
+	// ── Delete (idempotent) ───────────────────────────────────────────────
+	err = client.Delete(ctx, "greeting")
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+
+// stringOperations demonstrates the string convenience methods.
+func stringOperations() {
+	ctx := context.Background()
+	client, _ := kv.OpenGlobalClient(ctx, "YOUR_TOKEN",
+		kv.WithPlaneProjectID("pages-xxxx"),
+	)
+	defer client.Close()
+
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	// PutString / GetString — for simple string values
+	_ = client.SetString(ctx, "app_name", "my-service")
+	name, found, _ := client.GetString(ctx, "app_name")
+	if found {
+		fmt.Println("App:", name)
+	}
+
+	// Overwrite
+	_ = client.SetString(ctx, "app_name", "my-service-v2")
+}
+
+// jsonOperations demonstrates storing and retrieving structured data as JSON.
+func jsonOperations() {
+	ctx := context.Background()
+	client, _ := kv.OpenGlobalClient(ctx, "YOUR_TOKEN",
+		kv.WithPlaneProjectID("pages-xxxx"),
+	)
+	defer client.Close()
+
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	// CUSTOMIZE: your configuration type
+	type AppConfig struct {
+		MaxConnections int      `json:"max_connections"`
+		AllowedOrigins []string `json:"allowed_origins"`
+		Debug          bool     `json:"debug"`
+	}
+
+	// PutJSON — serialize and store
+	cfg := AppConfig{
+		MaxConnections: 100,
+		AllowedOrigins: []string{"https://example.com"},
+		Debug:          false,
+	}
+	_ = client.PutJSON(ctx, "config:app", cfg)
+
+	// GetJSON — retrieve and deserialize
+	var loaded AppConfig
+	found, err := client.GetJSON(ctx, "config:app", &loaded)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if found {
+		fmt.Printf("Config: %+v\n", loaded)
+	}
+
+	_ = json.Marshal
+}
+
+// paginatedList demonstrates iterating through keys with prefix filtering.
+func paginatedList() {
+	ctx := context.Background()
+	client, _ := kv.OpenGlobalClient(ctx, "YOUR_TOKEN",
+		kv.WithPlaneProjectID("pages-xxxx"),
+	)
+	defer client.Close()
+
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+
+	// ── Paginated list with prefix ────────────────────────────────────────
+	// CUSTOMIZE: your key prefix
+	prefix := "user_"
+	limit := 100
+
+	for {
+		result, err := client.List(ctx, kv.ListOptions{
+			Prefix: prefix,
+			Limit:  limit,
+		})
+		if err != nil {
+			log.Fatal(err)
+		}
+
+		for _, k := range result.Keys {
+			fmt.Printf("  key: %s\n", k.Key)
+		}
+
+		fmt.Printf("Page: %d keys, complete=%v\n", len(result.Keys), result.Complete)
+
+		if result.Complete {
+			break
+		}
+
+		// Continue with cursor
+		result, err = client.List(ctx, kv.ListOptions{
+			Prefix: prefix,
+			Limit:  limit,
+			Cursor: result.Cursor,
+		})
+		if err != nil {
+			log.Fatal(err)
+		}
+		_ = result // process next page
+		break // for demo — remove this break in production
+	}
+}
+
+// errorHandling demonstrates idiomatic error checking for KV operations.
+func errorHandling() {
+	ctx := context.Background()
+	client, _ := kv.OpenGlobalClient(ctx, "YOUR_TOKEN",
+		kv.WithPlaneProjectID("pages-xxxx"),
+	)
+	defer client.Close()
+
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	// ── Key validation errors ─────────────────────────────────────────────
+	err := client.Put(ctx, "invalid-key!", []byte("bad"))
+	if err != nil {
+		// Keys must match ^[a-zA-Z0-9_]+$
+		fmt.Printf("Expected error: %v\n", err)
+	}
+
+	// ── Value too large ───────────────────────────────────────────────────
+	// Max value size is 25 MiB
+	bigVal := make([]byte, 25*1024*1024+1) // 1 byte over limit
+	err = client.Put(ctx, "big_key", bigVal)
+	if err != nil {
+		fmt.Printf("Expected error: %v\n", err)
+	}
+
+	// ── Not found is not an error ─────────────────────────────────────────
+	_, found, err := client.Get(ctx, "nonexistent")
+	if err != nil {
+		log.Fatal(err) // nil — no error
+	}
+	if !found {
+		fmt.Println("Key not found (expected)")
+	}
+
+	// ── Context deadline exceeded ─────────────────────────────────────────
+	shortCtx, shortCancel := context.WithTimeout(ctx, 1*time.Nanosecond)
+	defer shortCancel()
+
+	_, _, err = client.Get(shortCtx, "any_key")
+	if err != nil {
+		fmt.Printf("Timeout error: %v\n", err)
+	}
+}

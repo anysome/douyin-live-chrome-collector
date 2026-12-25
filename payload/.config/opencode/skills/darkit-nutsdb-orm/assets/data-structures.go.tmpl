@@ -1,0 +1,245 @@
+// data-structures.go.tmpl — List/Set/ZSet data structure usage templates
+// Use this template when using nutsdb-orm's built-in data structures
+// (List, Set, ZSet) for queues, unique collections, and leaderboards.
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"cnb.cool/svn/pkg/nutsdb-orm"
+	"cnb.cool/svn/pkg/nutsdb-orm/ds"
+)
+
+type Task struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Status string `json:"status"`
+}
+
+type Player struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Score int    `json:"score"`
+}
+
+func main() {
+	db := openDB()
+	defer db.Close()
+
+	// ── IMPORTANT: Call Ensure* before any transaction-based usage ────────
+	// These must be called BEFORE db.Begin() if you use DS inside transactions
+	nutsorm.EnsureList(db, "task_queue")
+	nutsorm.EnsureSet(db, "tags")
+	nutsorm.EnsureZSet(db, "leaderboard")
+
+	listExamples(db)
+	setExamples(db)
+	zsetExamples(db)
+}
+
+// ── List[T]: Bounded/Unbounded Queue ──────────────────────────────────────
+
+func listExamples(db *nutsorm.Node) {
+	// Create a list (generic type: any struct)
+	queue := nutsorm.List[Task](db, "task_queue")
+
+	// ── Push (append to tail) ─────────────────────────────────────────────
+	queue.Push(Task{ID: "1", Name: "Process orders", Status: "pending"})
+	queue.Push(Task{ID: "2", Name: "Send emails", Status: "pending"})
+	queue.Push(Task{ID: "3", Name: "Generate reports", Status: "pending"})
+
+	// ── LPush (prepend to head) ──────────────────────────────────────────
+	queue.LPush(Task{ID: "0", Name: "Urgent fix", Status: "urgent"})
+
+	// ── Pop (remove from tail) ───────────────────────────────────────────
+	task, err := queue.Pop()
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("Popped: %s\n", task.Name) // "Generate reports"
+
+	// ── LPop (remove from head) ─────────────────────────────────────────
+	task, err = queue.LPop()
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("LPop: %s\n", task.Name) // "Urgent fix"
+
+	// ── Peek (no removal) ────────────────────────────────────────────────
+	head, _ := queue.LPeek() // peek head
+	tail, _ := queue.RPeek() // peek tail
+	fmt.Printf("Head: %s, Tail: %s\n", head.Name, tail.Name)
+
+	// ── Range (slice without removal) ────────────────────────────────────
+	tasks, _ := queue.Range(0, 9)
+	for _, t := range tasks {
+		fmt.Printf("  [%d] %s\n", t.ID, t.Name)
+	}
+
+	// ── Length ───────────────────────────────────────────────────────────
+	count, _ := queue.Len()
+	fmt.Printf("Queue size: %d\n", count)
+
+	// ── Remove by value ──────────────────────────────────────────────────
+	_ = queue.LRem(1, Task{ID: "2", Name: "Send emails", Status: "pending"})
+
+	// ── Trim to range ───────────────────────────────────────────────────
+	queue.LTrim(0, 99) // keep first 100 elements
+
+	// ── Remove by index ─────────────────────────────────────────────────
+	queue.LRemByIndex(2, 5) // remove elements at index 2-5
+
+	// ── Iterate ──────────────────────────────────────────────────────────
+	for t, err := range queue.Iter() {
+		if err != nil {
+			break
+		}
+		fmt.Printf("  Iter: %s\n", t.Name)
+	}
+
+	// ── Bounded queue (FIFO with max size) ───────────────────────────────
+	boundedQueue := nutsorm.List[Task](db, "bounded_jobs").WithMaxSize(1000)
+	// When size exceeds limit, oldest elements are evicted automatically
+	boundedQueue.Push(Task{ID: "x", Name: "job", Status: "pending"})
+
+	// ── Bounded stack (evict newest when full) ───────────────────────────
+	stack := nutsorm.List[Task](db, "stack").WithMaxSize(100, ds.EvictNewest)
+	stack.LPush(Task{ID: "y", Name: "item", Status: "pending"})
+}
+
+// ── Set[T]: Unique Collections ────────────────────────────────────────────
+
+func setExamples(db *nutsorm.Node) {
+	// Create a set (generic type)
+	tags := nutsorm.Set[string](db, "tags")
+
+	// ── Add members ──────────────────────────────────────────────────────
+	tags.Add("go", "rust", "python", "typescript")
+
+	// ── Remove members ───────────────────────────────────────────────────
+	tags.Remove("python")
+
+	// ── Check membership ─────────────────────────────────────────────────
+	exists, _ := tags.Contains("go")
+	fmt.Printf("Contains 'go': %v\n", exists)
+
+	// ── Get all members ─────────────────────────────────────────────────
+	members, _ := tags.Members()
+	fmt.Printf("Tags: %v\n", members)
+
+	// ── Cardinality ──────────────────────────────────────────────────────
+	count, _ := tags.Card()
+	fmt.Printf("Tag count: %d\n", count)
+
+	// ── Random pop ───────────────────────────────────────────────────────
+	popped, _ := tags.Pop()
+	fmt.Printf("Random pop: %s\n", popped)
+
+	// ── Random members (no removal) ─────────────────────────────────────
+	random, _ := tags.RandomMembers(3)
+	fmt.Printf("Random 3: %v\n", random)
+
+	// ── Set operations (same bucket only) ───────────────────────────────
+	tags2 := nutsorm.Set[string](db, "tags2")
+	tags2.Add("go", "java", "c++")
+
+	// Union
+	union, _ := tags.Union(tags2)
+	fmt.Printf("Union: %v\n", union)
+
+	// Intersection
+	inter, _ := tags.Intersection(tags2)
+	fmt.Printf("Intersection: %v\n", inter)
+
+	// Difference
+	diff, _ := tags.Difference(tags2)
+	fmt.Printf("Difference: %v\n", diff)
+}
+
+// ── ZSet[T]: Sorted Sets / Leaderboards ──────────────────────────────────
+
+func zsetExamples(db *nutsorm.Node) {
+	// Create a sorted set (ordered by score)
+	lb := nutsorm.ZSet[Player](db, "leaderboard")
+
+	// ── Add members with scores ──────────────────────────────────────────
+	lb.Add(1500.0, Player{ID: "p1", Name: "Alice"})
+	lb.Add(2300.0, Player{ID: "p2", Name: "Bob"})
+	lb.Add(1800.0, Player{ID: "p3", Name: "Charlie"})
+	lb.Add(3100.0, Player{ID: "p4", Name: "Diana"})
+
+	// ── Range by rank (0-indexed, ascending by score) ───────────────────
+	top10, _ := lb.RangeByRank(0, 10)
+	for _, p := range top10 {
+		fmt.Printf("  #%d: %s\n", p.Value.Name, p.Value.ID)
+	}
+
+	// ── Range with scores ────────────────────────────────────────────────
+	top3, _ := lb.RangeByRankWithScores(0, 3)
+	for _, sm := range top3 {
+		fmt.Printf("  %s: %.0f pts\n", sm.Value.Name, sm.Score)
+	}
+
+	// ── Get rank ─────────────────────────────────────────────────────────
+	rank, _ := lb.Rank(Player{ID: "p4", Name: "Diana"})
+	fmt.Printf("Diana's rank: %d\n", rank) // 3 (0-indexed)
+
+	// ── Reverse rank ─────────────────────────────────────────────────────
+	revRank, _ := lb.ZRevRank(Player{ID: "p4", Name: "Diana"})
+	fmt.Printf("Diana's reverse rank: %d\n", revRank) // 0
+
+	// ── Get score ────────────────────────────────────────────────────────
+	score, _ := lb.ZScore(Player{ID: "p4", Name: "Diana"})
+	fmt.Printf("Diana's score: %.0f\n", score)
+
+	// ── Cardinality ──────────────────────────────────────────────────────
+	count, _ := lb.ZCard()
+	fmt.Printf("Leaderboard size: %d\n", count)
+
+	// ── Increment score ──────────────────────────────────────────────────
+	lb.IncrBy(100.0, Player{ID: "p1", Name: "Alice"}) // +100 points
+
+	// ── Remove by score range ────────────────────────────────────────────
+	lb.RemRangeByScore(0, 1000) // remove all members with score 0-1000
+
+	// ── Count by score range ─────────────────────────────────────────────
+	zcount, _ := lb.ZCount(1000, 3000)
+	fmt.Printf("Players 1000-3000 pts: %d\n", zcount)
+
+	// ── Remove specific member ───────────────────────────────────────────
+	lb.ZRem(Player{ID: "p3", Name: "Charlie"})
+
+	// ── Iterate ──────────────────────────────────────────────────────────
+	for sm, err := range lb.Iter() {
+		if err != nil {
+			break
+		}
+		fmt.Printf("  %s: %.0f\n", sm.Value.Name, sm.Score)
+	}
+
+	// ── Iterate range ───────────────────────────────────────────────────
+	for sm, err := range lb.IterRangeByRank(0, 5) {
+		if err != nil {
+			break
+		}
+		fmt.Printf("  Top: %s: %.0f\n", sm.Value.Name, sm.Score)
+	}
+
+	// ── Bounded top-N leaderboard ────────────────────────────────────────
+	// Automatically evicts lowest-score members when full
+	topN := nutsorm.ZSet[Player](db, "top10").WithMaxSize(10)
+	topN.Add(100.0, Player{ID: "new", Name: "Newcomer"})
+}
+
+func openDB() *nutsorm.Node {
+	db, err := nutsorm.Open("/data/appdb", nutsorm.WithHighPerformance())
+	if err != nil {
+		log.Fatal(err)
+	}
+	return db
+}
+
+var _ context.Context // used in this template

@@ -1,0 +1,198 @@
+// rbac-auth-adapter.go.tmpl — AuthAdapter integration template for permission/role loading
+// Use this template when integrating RBAC with authentication frameworks
+// that need PermissionLoader and RoleLoader interfaces (e.g., satoken, casbin).
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"net/http"
+	"time"
+
+	kv "cnb.cool/svn/kv"
+	"cnb.cool/svn/kv/rbac"
+)
+
+func main() {
+	basicAuthAdapter()
+	withUserIDResolver()
+	permissionRoleLoaders()
+	authMiddlewareExample()
+}
+
+// basicAuthAdapter demonstrates creating an AuthAdapter and using its
+// permission/role checking methods.
+func basicAuthAdapter() {
+	ctx := context.Background()
+
+	mgr, err := rbac.New(createKVClient(),
+		rbac.WithNamespace("rbac"),
+		rbac.WithAppPrefix("myapp"),
+		rbac.WithDecisionCacheTTL(5*time.Second),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// Create AuthAdapter
+	adapter, err := rbac.NewAuthAdapter(mgr,
+		rbac.WithAuthOperationTimeout(10*time.Second),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	// ── Check permissions by login ID ─────────────────────────────────────
+	hasPerm, _ := adapter.HasPermission(ctx, "alice", "article.read")
+	fmt.Printf("Alice can read articles: %v\n", hasPerm)
+
+	// ── Check roles ───────────────────────────────────────────────────────
+	hasRole, _ := adapter.HasRole(ctx, "alice", "admin")
+	fmt.Printf("Alice is admin: %v\n", hasRole)
+
+	// ── Get all permissions for a login ID ────────────────────────────────
+	perms, _ := adapter.GetPermissions(ctx, "alice")
+	fmt.Printf("Alice's permissions: %v\n", perms)
+
+	// ── Get all roles for a login ID ──────────────────────────────────────
+	roles, _ := adapter.GetRoles(ctx, "alice")
+	fmt.Printf("Alice's roles: %v\n", roles)
+}
+
+// withUserIDResolver demonstrates configuring loginID ↔ userID mapping.
+// In many auth frameworks, the login ID (e.g., username or email) differs
+// from the internal RBAC user ID.
+func withUserIDResolver() {
+	ctx := context.Background()
+
+	mgr, _ := rbac.New(createKVClient(),
+		rbac.WithNamespace("rbac"),
+		rbac.WithAppPrefix("myapp"),
+	)
+
+	adapter, _ := rbac.NewAuthAdapter(mgr,
+		rbac.WithAuthOperationTimeout(10*time.Second),
+		// ── Custom resolvers ───────────────────────────────────────────────
+		// loginID → userID: how to find the RBAC user from a login ID
+		rbac.WithAuthUserIDResolver(func(loginID string) (string, error) {
+			// CUSTOMIZE: look up userID from your auth system
+			// e.g., database lookup, cache lookup, etc.
+			// For simple case: loginID is the same as userID
+			return "user_" + loginID, nil
+		}),
+		// userID → loginID: reverse mapping (optional)
+		rbac.WithAuthLoginIDResolver(func(userID string) (string, error) {
+			// CUSTOMIZE: reverse lookup
+			return userID[5:], nil // strip "user_" prefix
+		}),
+		// ── Auto-create ───────────────────────────────────────────────────
+		rbac.WithAuthAutoCreateUser(true),  // create RBAC user if not found
+		rbac.WithAuthAutoCreateRole(true),  // create RBAC role if not found
+	)
+
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	// Now use login IDs instead of internal user IDs
+	_ = adapter.AssignRole(ctx, "alice", "admin")
+	_ = adapter.GrantPermission(ctx, "admin", "article.read")
+}
+
+// permissionRoleLoaders demonstrates using PermissionLoader and RoleLoader
+// as drop-in loaders for auth frameworks like satoken.
+func permissionRoleLoaders() {
+	mgr, _ := rbac.New(createKVClient(),
+		rbac.WithNamespace("rbac"),
+		rbac.WithAppPrefix("myapp"),
+	)
+
+	adapter, _ := rbac.NewAuthAdapter(mgr,
+		rbac.WithAuthOperationTimeout(10*time.Second),
+		rbac.WithAuthUserIDResolver(func(loginID string) (string, error) {
+			return "user_" + loginID, nil
+		}),
+	)
+
+	// ── PermissionLoader — returns all permissions for a login ID ─────────
+	// Compatible with satoken's StpInterface.GetPermissionList
+	perms, err := adapter.PermissionLoader("alice")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("Permissions for alice: %v\n", perms)
+
+	// ── RoleLoader — returns all roles for a login ID ─────────────────────
+	// Compatible with satoken's StpInterface.GetRoleList
+	roles, err := adapter.RoleLoader("alice")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("Roles for alice: %v\n", roles)
+}
+
+// authMiddlewareExample shows a complete HTTP middleware using AuthAdapter.
+func authMiddlewareExample() {
+	mgr, _ := rbac.New(createKVClient(),
+		rbac.WithNamespace("rbac"),
+		rbac.WithAppPrefix("myapp"),
+		rbac.WithDecisionCacheTTL(5*time.Second),
+	)
+
+	adapter, _ := rbac.NewAuthAdapter(mgr,
+		rbac.WithAuthOperationTimeout(5*time.Second),
+	)
+
+	// HTTP middleware: check permission for API endpoints
+	http.HandleFunc("/api/articles", func(w http.ResponseWriter, r *http.Request) {
+		// CUSTOMIZE: extract login ID from your auth mechanism (JWT, session, etc.)
+		loginID := r.Header.Get("X-User-ID")
+		if loginID == "" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+
+		switch r.Method {
+		case http.MethodGet:
+			// Check read permission
+			ok, _ := adapter.HasPermission(ctx, loginID, "article.read")
+			if !ok {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+			w.Write([]byte("article list"))
+
+		case http.MethodPost:
+			// Check write permission
+			ok, _ := adapter.HasPermission(ctx, loginID, "article.write")
+			if !ok {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+			w.Write([]byte("article created"))
+
+		default:
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		}
+	})
+
+	// ── Permission invalidation ───────────────────────────────────────────
+	// When permissions change, call InvalidateAuthorization to clear cached
+	// decisions for that user (important with decision cache enabled)
+	_ = adapter.InvalidateAuthorization(context.Background(), "alice")
+
+	log.Println("Server on :8080")
+	// http.ListenAndServe(":8080", nil)
+}
+
+// CUSTOMIZE: replace with kv.OpenGlobalClient(ctx, token, opts...)
+func createKVClient() *kv.Client {
+	return nil
+}

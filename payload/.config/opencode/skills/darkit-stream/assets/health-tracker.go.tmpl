@@ -1,0 +1,144 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"time"
+
+	"cnb.cool/svn/stream"
+)
+
+// ---------------------------------------------------------------------------
+// Health tracker integration with custom thresholds
+// Customize: adjust thresholds, sampling, and health check policies.
+// ---------------------------------------------------------------------------
+
+func main() {
+	// ---------------------------------------------------------------------------
+	// 1. Create HealthTracker with custom configuration
+	// ---------------------------------------------------------------------------
+	tracker := stream.NewHealthTracker(stream.HealthConfig{
+		NoFramesTimeout:    15 * time.Second, // No frames received → unhealthy
+		SampleWindow:       30 * time.Second, // Sliding window for health calculations
+		HealthScoreInterval: 10 * time.Second, // How often to compute health score
+		KeyframeTimeout:    10 * time.Second, // No keyframe received → degraded
+		FailThreshold:      3,                // Consecutive failures before marking unhealthy
+		RecoveryThreshold:  2,                // Consecutive successes before marking healthy
+	})
+
+	log.Println("health tracker initialized")
+
+	// ---------------------------------------------------------------------------
+	// 2. Update health with frame statistics
+	// ---------------------------------------------------------------------------
+	ctx := context.Background()
+
+	for i := 0; i < 100; i++ {
+		state := tracker.Update(stream.HealthInputs{
+			CurrentBitrate:  3800 + (i % 5) * 50, // kbps, with some variation
+			ExpectedBitrate: 4000,                 // kbps target
+			CurrentFPS:      29.5 + float64(i%3)*0.2,
+			DroppedFrames:   0,
+			TotalFrames:     1000 + i,
+			LastKeyframeAt:  time.Now().Add(-time.Duration(i%5) * time.Second),
+			RecentErrorCount: 0,
+			EngineBackpressure: 0,
+		}, true) // checkOK = true
+
+		log.Printf("[%d] score=%.1f connectivity=%s",
+			i, state.Score, state.Connectivity)
+
+		// Inspect three-dimensional breakdown
+		bd := state.Breakdown
+		log.Printf("  availability=%.1f quality=%.1f saturation=%.1f",
+			bd.AvailabilityScore,
+			bd.QualityScore,
+			bd.SaturationScore)
+
+		time.Sleep(100 * time.Millisecond)
+	}
+
+	// ---------------------------------------------------------------------------
+	// 3. Simulate degradation (no frames)
+	// ---------------------------------------------------------------------------
+	log.Println("simulating no-frames scenario...")
+
+	// Update with no new frames and an error
+	state := tracker.Update(stream.HealthInputs{
+		CurrentBitrate:   0,
+		ExpectedBitrate:  4000,
+		CurrentFPS:       0,
+		DroppedFrames:    50,
+		TotalFrames:      1100,
+		LastKeyframeAt:   time.Now().Add(-20 * time.Second), // stale
+		RecentErrorCount: 1,
+		EngineBackpressure: 1,
+	}, false) // checkOK = false (failure)
+
+	log.Printf("degraded: score=%.1f connectivity=%s", state.Score, state.Connectivity)
+
+	// ---------------------------------------------------------------------------
+	// 4. Read current state without updating
+	// ---------------------------------------------------------------------------
+	currentState := tracker.State()
+	log.Printf("current state: score=%.1f", currentState.Score)
+
+	// ---------------------------------------------------------------------------
+	// 5. Reconfigure at runtime
+	// ---------------------------------------------------------------------------
+	newConfig := stream.HealthConfig{
+		NoFramesTimeout:     20 * time.Second, // More lenient
+		SampleWindow:        60 * time.Second, // Longer window
+		HealthScoreInterval: 15 * time.Second,
+		KeyframeTimeout:     15 * time.Second,
+		FailThreshold:       5,                // More tolerant
+		RecoveryThreshold:   3,
+	}
+	tracker.SetConfig(newConfig)
+	log.Println("health tracker reconfigured")
+
+	// ---------------------------------------------------------------------------
+	// 6. Integration with Manager sessions
+	// ---------------------------------------------------------------------------
+	// The Manager creates HealthTrackers internally per session.
+	// Use HealthSnapshot() on a Session to get the current state:
+	//
+	//   session, _ := manager.GetSession("cam-01")
+	//   healthState, window := session.HealthSnapshot()
+	//   // healthState.Score, healthState.Connectivity, healthState.Breakdown
+	//   // window contains the full sliding window data
+	//
+	// Use HealthSnapshot() instead of raw Stats() for real-time health data,
+	// as it uses the sliding window and three-dimensional scoring.
+
+	_ = ctx // suppress unused
+	fmt.Println("\nhealth tracker demo complete")
+}
+
+// ---------------------------------------------------------------------------
+// Health scoring dimensions
+// ---------------------------------------------------------------------------
+//
+// The health score (0-100) is computed from three dimensions:
+//
+// 1. Availability (0-100):
+//    - Based on frame reception continuity
+//    - Penalized by: NoFramesTimeout, session errors, reconnection events
+//    - Recovered by: sustained frame reception
+//
+// 2. Quality (0-100):
+//    - Based on bitrate ratio (actual vs expected), FPS stability
+//    - Penalized by: low bitrate, high frame drops, no keyframes
+//    - Recovered by: bitrate/FPS returning to expected levels
+//
+// 3. Saturation (0-100):
+//    - Based on backpressure and resource utilization
+//    - Penalized by: engine backpressure, queue overflow
+//    - Recovered by: backpressure clearing
+//
+// Connectivity states: "healthy" | "degraded" | "unhealthy" | "unknown"
+//   - healthy:    all dimensions above thresholds
+//   - degraded:   one or more dimensions below threshold but serviceable
+//   - unhealthy:  critical failure (no frames, high errors)
+//   - unknown:    insufficient data (just started)

@@ -1,0 +1,84 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/darkit/machineid/cert"
+)
+
+func main() {
+	auth, err := cert.NewAuthorizer().
+		WithRuntimeVersion("1.0.0").
+		Build()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	req, err := cert.NewClientRequest().
+		WithMachineID("REVOKE12345678ABCDEFGH12345678ABCDEFGH12345678ABCDEFGH12345678").
+		WithExpiry(time.Now().AddDate(1, 0, 0)).
+		WithCompany("Example Co", "Security").
+		WithMinClientVersion("1.0.0").
+		WithValidityDays(365).
+		Build()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	issued, err := auth.IssueClientCert(req)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if err := auth.ValidateCert(issued.CertPEM, req.Identity.MachineID); err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println("validate=ok")
+
+	inspector := cert.NewCertificateInspector()
+	info, err := inspector.InspectPEM(issued.CertPEM)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	revokeManager, err := cert.NewRevokeManager("1.0.0")
+	if err != nil {
+		log.Fatal(err)
+	}
+	revokeManager.AddRevocation(info.SerialNumber, "security_breach")
+
+	revoked, reason := revokeManager.IsRevoked(info.SerialNumber)
+	fmt.Printf("revoked=%t reason=%s\n", revoked, reason)
+
+	listData, err := json.Marshal(&cert.RevokeList{
+		UpdateTime: time.Now(),
+		RevokedCerts: map[string]*cert.RevokeInfo{
+			info.SerialNumber: {
+				SerialNumber: info.SerialNumber,
+				RevokeDate:   time.Now(),
+				RevokeReason: "security_breach",
+			},
+		},
+		MinVersion: "1.1.0",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	remoteManager, err := cert.NewRevokeManager("1.0.0", cert.WithRevokeListUpdater(func() ([]byte, error) {
+		return listData, nil
+	}))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if err := remoteManager.UpdateRevokeList(); err != nil {
+		log.Fatal(err)
+	}
+
+	versionRevoked, versionReason := remoteManager.IsRevoked("NON_EXISTING_SERIAL")
+	fmt.Printf("version_revoked=%t reason=%s\n", versionRevoked, versionReason)
+}

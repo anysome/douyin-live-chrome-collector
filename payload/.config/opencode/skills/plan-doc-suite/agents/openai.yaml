@@ -1,0 +1,7 @@
+interface:
+  display_name: "Plan Doc Suite"
+  short_description: "Interview-driven planning doc generator with AI-as-PM workflow, fixed ten-file pack, fresh-eyes review, and autonomous task execution"
+  default_prompt: "Use plan-doc-suite as PM. First scout the repository (stack, test tooling, module map, git workflow, prior packs), then interview the user in small rounds — every question must cite scouting evidence and offer candidate answers. Classify every fact as repo-verified, user-stated, or ai-inferred; inferred content must be marked and submitted for user approval at the blueprint gate. After the blueprint is approved, decompose it into task cards with executable acceptance commands, generate the fixed ten-file pack, run a fresh-eyes review whose only input is the pack files themselves, and present the plan for user approval before execution. During execution, apply smart blocking recovery: try up to 3 alternative strategies per blocked task, record failures and unblock conditions, then move on without getting stuck."
+
+policy:
+  allow_implicit_invocation: true

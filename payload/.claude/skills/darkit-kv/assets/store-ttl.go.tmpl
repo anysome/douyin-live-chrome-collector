@@ -1,0 +1,212 @@
+// store-ttl.go.tmpl — Store subpackage with TTL, Keys pattern, Sweeper background cleanup
+// Use this template when you need Redis-style TTL (time-to-live) functionality
+// on top of EdgeOne KV, including key expiration, glob pattern matching, and background cleanup.
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	kv "cnb.cool/svn/kv"
+	kvstore "cnb.cool/svn/kv/store"
+)
+
+func main() {
+	basicStoreUsage()
+	ttlOperations()
+	keyPatternMatching()
+	backgroundSweeper()
+	storeConfiguration()
+}
+
+// basicStoreUsage demonstrates the store subpackage basics.
+func basicStoreUsage() {
+	ctx := context.Background()
+
+	// Create a KV client (in production, use OpenGlobalClient)
+	client := createMockClient() // CUSTOMIZE: replace with real client
+
+	// Create a store with namespace isolation
+	store, err := kvstore.New(client,
+		kvstore.WithNamespace("authstore"),   // logical namespace
+		kvstore.WithAppPrefix("myapp"),       // key prefix for multi-app isolation
+		kvstore.WithListPageSize(200),        // page size for Keys() glob scans
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	// ── Set with TTL ──────────────────────────────────────────────────────
+	err = store.Set(ctx, "session:abc123", []byte("user_data"), 30*time.Minute)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// ── Get ───────────────────────────────────────────────────────────────
+	val, err := store.Get(ctx, "session:abc123")
+	if err != nil {
+		log.Fatal(err)
+	}
+	if val == nil {
+		fmt.Println("Key not found or expired")
+	} else {
+		fmt.Printf("Value: %s\n", string(val))
+	}
+
+	// ── Exists ────────────────────────────────────────────────────────────
+	exists, err := store.Exists(ctx, "session:abc123")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("Exists: %v\n", exists)
+
+	// ── Delete ────────────────────────────────────────────────────────────
+	_ = store.Delete(ctx, "session:abc123")
+}
+
+// ttlOperations demonstrates TTL-related operations.
+func ttlOperations() {
+	ctx := context.Background()
+	store := createStore() // CUSTOMIZE: replace with real store
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	// ── Set with TTL ──────────────────────────────────────────────────────
+	_ = store.Set(ctx, "rate_limit:user1", []byte("10"), 1*time.Hour)
+
+	// ── Check remaining TTL ───────────────────────────────────────────────
+	ttl, err := store.TTL(ctx, "rate_limit:user1")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("TTL: %v\n", ttl)
+	// -2s = key not found
+	// -1s = key exists but has no expiry
+	// positive = remaining time
+
+	// ── Extend TTL ────────────────────────────────────────────────────────
+	_ = store.Expire(ctx, "rate_limit:user1", 2*time.Hour)
+
+	// ── Set while preserving existing TTL ─────────────────────────────────
+	_ = store.SetKeepTTL(ctx, "rate_limit:user1", []byte("20"))
+
+	// ── Clear all keys in this store ──────────────────────────────────────
+	// Use with caution — deletes everything in the namespace
+	_ = store.Clear(ctx)
+
+	// ── Ping (health check) ───────────────────────────────────────────────
+	_ = store.Ping(ctx)
+}
+
+// keyPatternMatching demonstrates glob-pattern key listing.
+func keyPatternMatching() {
+	ctx := context.Background()
+	store := createStore() // CUSTOMIZE: replace with real store
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	// Seed some keys
+	_ = store.Set(ctx, "session:abc", []byte("1"), time.Hour)
+	_ = store.Set(ctx, "session:def", []byte("2"), time.Hour)
+	_ = store.Set(ctx, "cache:home", []byte("html"), time.Hour)
+
+	// ── List all keys with glob pattern ───────────────────────────────────
+	// Supported: * (any chars), ? (single char)
+	keys, err := store.Keys(ctx, "session:*")
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, key := range keys {
+		fmt.Printf("  key: %s\n", key)
+	}
+
+	// ── List all keys ─────────────────────────────────────────────────────
+	allKeys, _ := store.Keys(ctx, "*")
+	fmt.Printf("Total keys: %d\n", len(allKeys))
+}
+
+// backgroundSweeper demonstrates the expired-key cleanup background goroutine.
+// Since KV doesn't have native TTL, expired keys must be actively cleaned up.
+func backgroundSweeper() {
+	ctx, cancel := context.WithCancel(context.Background())
+
+	store := createStore() // CUSTOMIZE: replace with real store
+
+	// ── Create sweeper ────────────────────────────────────────────────────
+	sweeper, err := kvstore.NewSweeper(store,
+		kvstore.WithSweepInterval(10*time.Minute), // run every 10 minutes
+		kvstore.WithSweepRunOnStart(true),          // also run immediately on start
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// ── Run in background ─────────────────────────────────────────────────
+	// Blocks until ctx is cancelled
+	go func() {
+		sweeper.Run(ctx)
+		fmt.Println("Sweeper stopped")
+	}()
+
+	// ── Manual sweep (if needed) ─────────────────────────────────────────
+	report, err := sweeper.SweepNow(context.Background())
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("Sweep: scanned=%d, expired=%d, duration=%v\n",
+		report.Scanned, report.ExpiredDeleted, report.Duration())
+
+	// ── Graceful shutdown ─────────────────────────────────────────────────
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	go func() {
+		<-sigCh
+		fmt.Println("Stopping sweeper...")
+		cancel() // stops the sweeper's Run loop
+	}()
+}
+
+// storeConfiguration demonstrates all store options.
+func storeConfiguration() {
+	_ = []struct {
+		name   string
+		option kvstore.Option
+	}{
+		{"Namespace", kvstore.WithNamespace("myapp")},
+		{"AppPrefix", kvstore.WithAppPrefix("billing")},
+		{"ListPageSize", kvstore.WithListPageSize(500)},
+	}
+}
+
+// ── Helper functions ─────────────────────────────────────────────────────
+
+// createStore creates a store for demo purposes.
+// CUSTOMIZE: replace with your real KV client and configuration.
+func createStore() *kvstore.Store {
+	client := createMockClient()
+	store, _ := kvstore.New(client,
+		kvstore.WithNamespace("demo"),
+		kvstore.WithAppPrefix("app"),
+	)
+	return store
+}
+
+// createMockClient creates a mock client for demo.
+// CUSTOMIZE: replace with kv.OpenGlobalClient() for real usage.
+func createMockClient() *kv.Client {
+	// In production:
+	// client, err := kv.OpenGlobalClient(ctx, token, kv.WithPlaneProjectID(id))
+	// if err != nil { log.Fatal(err) }
+	// return client
+	return nil
+}

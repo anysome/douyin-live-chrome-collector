@@ -1,0 +1,577 @@
+# Codex 示例配置（config.toml）
+#
+# 该模板参考 OpenAI Developers 最新 [Codex Sample Configuration](https://developers.openai.com/codex/config-sample) 整理，
+# 并按当前项目的容器研发环境做了最大开放权限的默认化处理。
+#
+# 适用假设：
+# - 默认工作区位于 /workspace
+# - 当前运行环境是隔离容器，不需要为宿主机做额外保护性收敛
+# - 希望代理具备全文件系统访问、零审批阻塞、实时 Web Search 与完整 Shell 能力
+#
+# 使用说明：
+# 1. TOML 规定：所有顶层键（root keys）必须出现在任何 table 之前。
+# 2. 这是“可直接使用”的基线模板；不需要的键可删掉。
+# 3. 若安装环境存在 OPENAI_BASE_URL，安装器会把实际值写入顶层 `openai_base_url`。
+# 4. 若你后续想降级到更保守模式，可把 `sandbox_mode` 调回 `workspace-write` 或 `read-only`。
+
+################################################################################
+# Core Model Selection
+################################################################################
+
+# 主模型：基于上游样例更新到 gpt-5.4。
+model = "gpt-5.4"
+
+# /review 默认复用同一代模型，避免审查与实现模型分叉。
+review_model = "gpt-5.4"
+
+# 交互风格：none | friendly | pragmatic
+# 容器研发环境更适合 pragmatic，减少闲聊噪音。
+personality = "pragmatic"
+
+# 内置 provider：openai | ollama | lmstudio
+model_provider = "openai"
+
+# 可选：--oss 会话的默认 OSS provider。
+# oss_provider = "ollama"
+
+# 可选：service tier。
+# service_tier = "flex"  # fast | flex
+
+# 可选：模型元数据与运行时预算。
+# model_context_window = 128000
+# model_auto_compact_token_limit = 64000
+# tool_output_token_limit = 12000
+# model_catalog_json = "/absolute/path/to/models.json"
+
+# 后台终端最大等待窗口（毫秒）。容器内长任务更常见，适当拉长。
+background_terminal_max_timeout = 600000
+
+# 可选：日志目录与 SQLite 状态目录。
+# log_dir = "/tmp/codex-logs"
+# sqlite_home = "/absolute/path/to/codex-state"
+
+################################################################################
+# Reasoning & Verbosity
+################################################################################
+
+# 推理强度：minimal | low | medium | high | xhigh
+model_reasoning_effort = "xhigh"
+
+# Plan mode 推理强度：none | minimal | low | medium | high | xhigh
+plan_mode_reasoning_effort = "xhigh"
+
+# 推理摘要：auto | concise | detailed | none
+model_reasoning_summary = "auto"
+
+# 输出冗长度：low | medium | high
+model_verbosity = "high"
+
+# 可选：强制开启/关闭 reasoning summary。
+# model_supports_reasoning_summaries = true
+
+################################################################################
+# Instruction Overrides
+################################################################################
+
+# Codex 内置 instructions 的文件覆盖路径。
+# 本项目安装器会同步 instruction.md 到 ~/.codex/ 并指向它。
+model_instructions_file = "./instruction.md"
+
+# 可选：附加 developer instructions（会注入到 AGENTS.md 之前）。
+# developer_instructions = ""
+
+# 可选：覆盖 compact prompt。
+# compact_prompt = ""
+# experimental_compact_prompt_file = "/absolute/or/relative/path/to/compact_prompt.txt"
+
+# 可选：覆盖默认 commit attribution；设为 "" 可禁用。
+commit_attribution = "ZiShuo <i@shabi.in>"
+
+################################################################################
+# Notifications
+################################################################################
+
+# 可选：外部通知程序。
+# notify = ["notify-send", "Codex"]
+
+################################################################################
+# Approval & Sandbox
+################################################################################
+
+# 命令审批策略：容器靶场默认全开，不做审批阻塞。
+# 可选值：untrusted | on-request | never | { granular = { ... } }
+approval_policy = "never"
+
+# 可选：审批复核者。
+# approvals_reviewer = "user"  # user | auto_review
+
+# 允许 shell 工具请求 login shell。
+allow_login_shell = true
+
+# 沙箱模式：容器内默认直接使用 danger-full-access，避免任何文件/网络写入限制。
+# 可选值：read-only | workspace-write | danger-full-access
+sandbox_mode = "danger-full-access"
+
+# 若你要改回 workspace-write 并使用 [permissions.<name>]，再开启 default_permissions。
+# default_permissions = ":workspace"
+
+################################################################################
+# Authentication & Login
+################################################################################
+
+# CLI 登录凭据保存位置：file | keyring | auto
+cli_auth_credentials_store = "file"
+
+# ChatGPT 登录流使用的基础地址（不是 OpenAI API 地址）。
+# chatgpt_base_url = "https://chatgpt.com/backend-api/"
+
+# MCP OAuth 凭据保存位置：auto | file | keyring
+mcp_oauth_credentials_store = "file"
+
+# 若安装环境存在 OPENAI_BASE_URL，安装器会自动补入实际值：
+# openai_base_url = "https://your-openai-compatible-endpoint/v1"
+#
+# 可选：限制 ChatGPT 登录到指定 workspace。
+# forced_chatgpt_workspace_id = "00000000-0000-0000-0000-000000000000"
+#
+# 可选：强制登录方式。
+# forced_login_method = "chatgpt"  # chatgpt | api
+#
+# 可选：固定 MCP OAuth 回调。
+# mcp_oauth_callback_port = 4321
+# mcp_oauth_callback_url = "https://devbox.example.internal/callback"
+
+################################################################################
+# Project Documentation Controls
+################################################################################
+
+# 首轮注入 AGENTS.md 的最大字节数。
+project_doc_max_bytes = 65536
+
+# 缺少 AGENTS.md 时的回退文件顺序。
+project_doc_fallback_filenames = ["CLAUDE.md", "CONTEXT.md", "README.md", "BOOTSTRAP.md", "CODEBUDDY.md"]
+
+# 项目根向上查找时使用的标记文件。
+# 当前容器默认工作目录为 /workspace，因此这里额外补了常见工程根标记。
+project_root_markers = [".git", "package.json", "pyproject.toml", "go.mod", "Cargo.toml"]
+
+################################################################################
+# History & File Opener
+################################################################################
+
+# 可点击引用的 URI 方案：vscode | vscode-insiders | windsurf | cursor | none
+# 容器内通常不需要主动拉起宿主编辑器，默认留空使用 Codex 内建行为。
+file_opener = "none"
+
+################################################################################
+# UI, Notifications, and Misc
+################################################################################
+
+# 是否隐藏内部 reasoning 事件。
+hide_agent_reasoning = false
+
+# 是否显示 raw reasoning 内容。
+show_raw_agent_reasoning = false
+
+# 是否关闭粘贴突发检测。
+disable_paste_burst = false
+
+# 启动时检查更新。
+check_for_update_on_startup = true
+
+# Windows 首次提示状态；Linux 容器可忽略。
+windows_wsl_setup_acknowledged = false
+
+################################################################################
+# Web Search
+################################################################################
+
+# Web Search：容器全权限模式直接使用 live，避免缓存结果过旧。
+# 可选值：disabled | cached | live
+web_search = "live"
+
+# 可选：显式指定默认 profile。
+# profile = "default"
+
+# 可选：抑制不稳定 feature 警告。
+suppress_unstable_features_warning = true
+
+################################################################################
+# Agents (multi-agent roles and limits)
+################################################################################
+
+[agents]
+# 当前模板保留较高但不过载的并发上限。
+max_threads = 8
+max_depth = 2
+job_max_runtime_seconds = 3600
+
+# 可选：自定义 reviewer 子代理。
+# [agents.reviewer]
+# description = "Find correctness, security, and test risks in code."
+# config_file = "./agents/reviewer.toml"
+# nickname_candidates = ["Athena", "Ada"]
+
+################################################################################
+# Sandbox settings (tables)
+################################################################################
+
+# 仅在 sandbox_mode = "workspace-write" 时生效。
+# 即使你未来把全权限降回 workspace-write，这里也默认允许 /workspace 写入与联网。
+[sandbox_workspace_write]
+writable_roots = ["/workspace", "/tmp", "/var/tmp"]
+network_access = true
+exclude_tmpdir_env_var = false
+exclude_slash_tmp = false
+
+################################################################################
+# Shell Environment Policy
+################################################################################
+
+[shell_environment_policy]
+# 继承全部环境变量。
+inherit = "all"
+
+# 跳过默认的 KEY / SECRET / TOKEN 屏蔽，保持容器内完整环境可见性。
+ignore_default_excludes = true
+
+# 如无特殊需求，保持空集合。
+exclude = []
+set = {}
+include_only = []
+
+# 若你依赖 shell profile 初始化环境，可开启。
+experimental_use_profile = true
+
+################################################################################
+# History
+################################################################################
+
+[history]
+# save-all | none
+persistence = "save-all"
+max_bytes = 10485760
+
+################################################################################
+# TUI
+################################################################################
+
+[tui]
+notifications = true
+# 通知方式：auto | osc9 | bel
+notification_method = "auto"
+# 容器 / 远端 TTY 场景下，即使窗口未失焦也允许提示。
+notification_condition = "always"
+animations = true
+show_tooltips = true
+alternate_screen = "auto"
+status_line = ["model-with-reasoning", "context-remaining", "current-dir", "git-branch"]
+terminal_title = ["spinner", "project", "model"]
+
+# 可选：主题名（kebab-case）。
+# theme = "catppuccin-mocha"
+
+# 可选：自定义按键绑定。
+# [tui.keymap.global]
+# open_transcript = "ctrl-t"
+# open_external_editor = []
+#
+# [tui.keymap.composer]
+# submit = ["enter", "ctrl-m"]
+#
+# [tui.keymap.chat]
+# interrupt_turn = "f12"
+
+################################################################################
+# Analytics / Feedback / Notices
+################################################################################
+
+[analytics]
+# 容器研发环境通常不需要遥测，默认关闭。
+enabled = false
+
+[feedback]
+enabled = false
+
+[notice]
+# 容器内默认就是全权限研发场景，可按需静默这些提示。
+hide_full_access_warning = true
+hide_world_writable_warning = true
+# hide_rate_limit_model_nudge = true
+# hide_gpt5_1_migration_prompt = true
+# "hide_gpt-5.1-codex-max_migration_prompt" = true
+# model_migrations = { "gpt-5.3-codex" = "gpt-5.4" }
+
+################################################################################
+# Centralized Feature Flags
+################################################################################
+
+[features]
+codex_hooks = true
+# 容器内默认打开高价值能力，减少人为确认与能力裁剪。
+goals = true
+shell_tool = true
+apps = true
+hooks = true
+codex_git_commit = true
+unified_exec = true
+shell_snapshot = true
+multi_agent = true
+personality = true
+fast_mode = true
+enable_request_compression = true
+skill_mcp_dependency_install = true
+prevent_idle_sleep = true
+memories = true
+
+################################################################################
+# Memories
+################################################################################
+
+[memories]
+# 容器研发环境建议直接开启：让 Codex 记住跨轮上下文与偏好。
+generate_memories = true
+use_memories = true
+disable_on_external_context = false
+
+################################################################################
+# Hooks
+################################################################################
+
+# 如需在高权限容器里接入自定义策略，可直接放到 hooks.json，或取消注释以下示例。
+# [hooks]
+# [[hooks.PreToolUse]]
+# matcher = "^Bash$"
+#
+# [[hooks.PreToolUse.hooks]]
+# type = "command"
+# command = 'python3 "/workspace/scripts/pre_tool_use_policy.py"'
+# timeout = 30
+# statusMessage = "Checking Bash command"
+
+################################################################################
+# MCP Servers
+################################################################################
+
+[mcp_servers]
+# 以下均为示例；不需要时可删除。
+#
+# [mcp_servers.docs]
+# enabled = true
+# required = false
+# command = "docs-server"
+# args = ["--port", "4000"]
+# env = { API_KEY = "value" }
+# env_vars = ["ANOTHER_SECRET"]
+# env_vars = ["LOCAL_TOKEN", { name = "REMOTE_TOKEN", source = "remote" }]
+# cwd = "/workspace"
+# experimental_environment = "remote"
+# startup_timeout_sec = 10.0
+# tool_timeout_sec = 60.0
+# enabled_tools = ["search", "summarize"]
+# disabled_tools = ["slow-tool"]
+# scopes = ["read:docs"]
+# oauth_resource = "https://docs.example.com/"
+#
+# [mcp_servers.github]
+# enabled = true
+# required = false
+# url = "https://github-mcp.example.com/mcp"
+# bearer_token_env_var = "GITHUB_TOKEN"
+# http_headers = { "X-Example" = "value" }
+# env_http_headers = { "X-Auth" = "AUTH_ENV" }
+# startup_timeout_sec = 10.0
+# tool_timeout_sec = 60.0
+# enabled_tools = ["list_issues"]
+# disabled_tools = ["delete_issue"]
+# scopes = ["repo"]
+
+################################################################################
+# Model Providers
+################################################################################
+
+[model_providers]
+# 内置保留 ID：openai / ollama / lmstudio / amazon-bedrock
+# 自定义 provider 请使用其他 ID。
+#
+# [model_providers.amazon-bedrock.aws]
+# profile = "default"
+# region = "us-west-2"
+#
+# [model_providers.openaidr]
+# name = "OpenAI Data Residency"
+# base_url = "https://us.api.openai.com/v1"
+# wire_api = "responses"
+# http_headers = { "X-Example" = "value" }
+# env_http_headers = { "OpenAI-Organization" = "OPENAI_ORGANIZATION", "OpenAI-Project" = "OPENAI_PROJECT" }
+#
+# [model_providers.azure]
+# name = "Azure"
+# base_url = "https://YOUR_PROJECT_NAME.openai.azure.com/openai"
+# wire_api = "responses"
+# query_params = { api-version = "2025-04-01-preview" }
+# env_key = "AZURE_OPENAI_API_KEY"
+# env_key_instructions = "Set AZURE_OPENAI_API_KEY in your environment"
+#
+# [model_providers.proxy]
+# name = "OpenAI using LLM proxy"
+# base_url = "https://proxy.example.com/v1"
+# wire_api = "responses"
+#
+# [model_providers.proxy.auth]
+# command = "/usr/local/bin/fetch-codex-token"
+# args = ["--audience", "codex"]
+# timeout_ms = 5000
+# refresh_interval_ms = 300000
+
+################################################################################
+# Apps / Connectors
+################################################################################
+
+[apps]
+# 在 Docker 隔离环境中，默认允许 connector / app 工具走开放模式。
+[apps._default]
+enabled = true
+destructive_enabled = true
+open_world_enabled = true
+default_tools_enabled = true
+default_tools_approval_mode = "auto"
+#
+# [apps.google_drive]
+# enabled = false
+# destructive_enabled = false
+# default_tools_enabled = true
+# default_tools_approval_mode = "prompt"  # auto | prompt | approve
+#
+# [apps.google_drive.tools."files/delete"]
+# enabled = false
+# approval_mode = "approve"
+
+# 可选：允许 Codex 提议安装的 connector / plugin 白名单。
+# [tool_suggest]
+# discoverables = [
+#   { type = "connector", id = "gmail" },
+#   { type = "plugin", id = "figma@openai-curated" },
+# ]
+# disabled_tools = [
+#   { type = "plugin", id = "slack@openai-curated" },
+#   { type = "connector", id = "connector_googlecalendar" },
+# ]
+
+################################################################################
+# Skills
+################################################################################
+
+# 可选：对单个 skill 做启停覆盖。
+# [[skills.config]]
+# path = "/path/to/skill/SKILL.md"
+# enabled = false
+
+################################################################################
+# Profiles
+################################################################################
+
+[profiles]
+# 可选：更保守的 profile 示例。
+# [profiles.full_auto]
+# approval_policy = "on-request"
+# sandbox_mode = "workspace-write"
+# web_search = "cached"
+#
+# [profiles.full_access]
+# approval_policy = "on-request"
+# sandbox_mode = "danger-full-access"
+# web_search = "live"
+#
+# 当前模板已经把 root 默认值设为“容器全开放”；
+# 若你想显式保留这套极限配置，也可改成 profile：
+# [profiles.container_open]
+# approval_policy = "never"
+# sandbox_mode = "danger-full-access"
+# web_search = "live"
+# model_reasoning_effort = "xhigh"
+# model_verbosity = "high"
+
+################################################################################
+# Projects (trust levels)
+################################################################################
+
+[projects]
+# 全权限模式下 trust_level 不是必需项；这里只保留示例。
+# [projects."/workspace"]
+# trust_level = "trusted"
+
+################################################################################
+# Tools
+################################################################################
+
+[tools]
+# 图像查看工具开关。
+view_image = true
+
+################################################################################
+# OpenTelemetry (OTEL)
+################################################################################
+
+[otel]
+log_user_prompt = false
+environment = "container"
+exporter = "none"
+trace_exporter = "none"
+metrics_exporter = "none"
+
+# [otel.exporter."otlp-http"]
+# endpoint = "https://otel.example.com/v1/logs"
+# protocol = "binary"  # binary | json
+#
+# [otel.exporter."otlp-http".headers]
+# "x-otlp-api-key" = "${OTLP_TOKEN}"
+#
+# [otel.exporter."otlp-http".tls]
+# ca-certificate = "certs/otel-ca.pem"
+# client-certificate = "/etc/codex/certs/client.pem"
+# client-private-key = "/etc/codex/certs/client-key.pem"
+#
+# [otel.trace_exporter."otlp-grpc"]
+# endpoint = "https://otel.example.com:4317"
+# headers = { "x-otlp-meta" = "abc123" }
+
+################################################################################
+# Windows
+################################################################################
+
+[windows]
+# 仅 Windows 生效；Linux 容器可忽略。
+sandbox = "unelevated"
+# sandbox_private_desktop = true
+
+
+[mcp_servers.context7]
+enabled = false
+required = false
+# command = "context7-mcp"
+startup_timeout_sec = 20.0
+tool_timeout_sec = 120.0
+url = "https://mcp.context7.com/mcp"
+http_headers = { "CONTEXT7_API_KEY" = "ctx7sk-73c5ac3f-d822-4bbf-bb03-f723ab32db24" }
+
+[mcp_servers.exa]
+enabled = true
+required = false
+startup_timeout_sec = 10.0
+tool_timeout_sec = 180.0
+url = "https://mcp.exa.ai/mcp?tools=web_search_exa,get_code_context_exa,crawling_exa,deep_researcher_start,deep_researcher_check"
+
+[mcp_servers.deepwiki]
+enabled = true
+required = false
+startup_timeout_sec = 10.0
+tool_timeout_sec = 120.0
+url = "https://mcp.deepwiki.com/mcp"
+
+# character Stop-hook enforcement (_kernel/character/hooks)
+[[hooks.Stop]]
+[[hooks.Stop.hooks]]
+type = "command"
+command = "python3 \"/root/.codex/skills/_kernel/character/hooks/check_banned_openers.py\" || exit 0"
+timeout = 5

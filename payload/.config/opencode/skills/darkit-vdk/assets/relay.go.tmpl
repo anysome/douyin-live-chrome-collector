@@ -1,0 +1,158 @@
+// relay.go.tmpl — Stream relay template (RTSP→RTMP)
+// Use this template when relaying/republishing a live stream from one protocol to another.
+// VDK supports RTSP, RTMP, SRT, RIST, HLS as both input and output.
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"cnb.cool/svn/vdk"
+	"cnb.cool/svn/vdk/format"
+)
+
+func main() {
+	quickRelay()
+	builderRelay()
+	multiDestinationRelay()
+}
+
+// quickRelay uses the one-liner Relay() function for simple stream forwarding.
+func quickRelay() {
+	// Register all stable formats once at startup
+	format.RegisterAll()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// ── Set up graceful shutdown ──────────────────────────────────────────
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	go func() {
+		<-sigCh
+		fmt.Println("Shutting down relay...")
+		cancel()
+	}()
+
+	// ── Relay: input → output ─────────────────────────────────────────────
+	// CUSTOMIZE: replace URLs with your source and destination
+	err := vdk.Relay(ctx,
+		"rtsp://admin:password@192.168.1.100:554/stream1",
+		"rtmp://cdn.example.com/live/camera-01",
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+
+// builderRelay uses the Builder API for more control over timeouts and configuration.
+func builderRelay() {
+	format.RegisterAll()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	go func() {
+		<-sigCh
+		cancel()
+	}()
+
+	s, err := vdk.New().
+		Name("cam-01"). // stream name for logging
+		// ── Input configuration ────────────────────────────────────────────
+		Input("rtsp://admin:password@192.168.1.100:554/stream1").
+		WithTimeout(10 * time.Second).
+		LowLatency().
+		Done().
+		// ── Output configuration ───────────────────────────────────────────
+		Output("rtmp://cdn.example.com/live/camera-01").
+		WithTimeout(5 * time.Second).
+		Done().
+		Build()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// ── Event handling ────────────────────────────────────────────────────
+	s.OnEvent(func(e vdk.EventData) {
+		switch e.Event {
+		case vdk.EventError:
+			log.Printf("stream error: %s", e.Error)
+		case vdk.EventReconnecting:
+			log.Println("reconnecting to source...")
+		case vdk.EventProgress:
+			fmt.Printf("FPS: %.1f | In: %.0f kbps | Out: %.0f kbps\n",
+				e.Progress.FPS,
+				float64(e.Progress.BytesIn)*8/1000,
+				float64(e.Progress.BytesOut)*8/1000,
+			)
+		}
+	})
+
+	log.Println("Starting relay...")
+	if err := s.Run(ctx); err != nil {
+		log.Printf("relay ended: %v", err)
+	}
+}
+
+// multiDestinationRelay forwards one source to multiple destinations.
+func multiDestinationRelay() {
+	format.RegisterAll()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	go func() {
+		<-sigCh
+		cancel()
+	}()
+
+	// ── One-liner multi-destination relay ─────────────────────────────────
+	err := vdk.RelayMulti(ctx,
+		"rtsp://admin:password@192.168.1.100:554/stream1",
+		"rtmp://cdn-a.example.com/live/stream",
+		"rtmp://cdn-b.example.com/live/stream",
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// ── Builder with multiple outputs (more control) ──────────────────────
+	s, err := vdk.New().
+		Input("rtsp://admin:password@192.168.1.100:554/stream1").
+		WithTimeout(10 * time.Second).
+		Done().
+		Output("rtmp://cdn-a.example.com/live/stream").
+		WithTimeout(5 * time.Second).
+		Done().
+		Output("rtmp://cdn-b.example.com/live/stream").
+		WithTimeout(5 * time.Second).
+		Done().
+		Output("hls:///var/www/hls/stream.m3u8").
+		HLSConfig(6*time.Second, 5, true). // 6s segments, 5 playlist entries, cleanup
+		Done().
+		Build()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	s.OnEvent(func(e vdk.EventData) {
+		if e.Event == vdk.EventError {
+			log.Printf("error: %s", e.Error)
+		}
+	})
+
+	if err := s.Run(ctx); err != nil {
+		log.Printf("relay ended: %v", err)
+	}
+}

@@ -1,0 +1,56 @@
+// 模板：Route 四模式对比（Handle / HandleTo / Listen / ListenTo）
+// 复制后替换 broker、会话名、topic。
+package main
+
+import (
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/darkit/mqttx"
+)
+
+func main() {
+	m := mqttx.NewSessionManager()
+	defer m.Close()
+
+	opts, _ := mqttx.QuickConnect("demo", "tcp://broker.example.com:1883").AutoReconnect().Build()
+	_ = m.AddSession(opts)
+	_ = m.WaitForAllSessions(30 * time.Second)
+
+	// (A) Handle：全会话，同步回调（最常用；handler 不要阻塞过久）
+	rA := m.Handle("sensors/temp", func(msg *mqttx.Message) {
+		log.Printf("[A] %s: %s", msg.Topic, msg.PayloadString())
+	})
+	defer rA.Stop()
+
+	// (B) HandleTo：仅特定会话
+	rB, _ := m.HandleTo("demo", "sensors/temp", func(msg *mqttx.Message) {
+		log.Printf("[B] %s: %s", msg.Topic, msg.PayloadString())
+	})
+	defer rB.Stop()
+
+	// (C) Listen：全会话，channel 异步（消费者跟不上时通道满会丢消息/进死信）
+	ch, rC := m.Listen("sensors/temp")
+	go func() {
+		for msg := range ch { // rC.Stop() 后 channel 关闭，循环自动退出
+			log.Printf("[C] %s: %s", msg.Topic, msg.PayloadString())
+		}
+	}()
+	defer rC.Stop()
+
+	// (D) ListenTo：特定会话 channel
+	ch2, rD, _ := m.ListenTo("demo", "sensors/temp")
+	go func() {
+		for msg := range ch2 {
+			log.Printf("[D] %s: %s", msg.Topic, msg.PayloadString())
+		}
+	}()
+	defer rD.Stop()
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	<-sig
+}

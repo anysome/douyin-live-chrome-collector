@@ -1,0 +1,204 @@
+// event-monitor.go.tmpl — Event bus monitoring template with WrapDemuxer
+// Use this template when you need to monitor stream lifecycle events,
+// build observability dashboards, or debug protocol-level issues.
+
+package main
+
+import (
+	"fmt"
+	"log"
+	"os"
+	"time"
+
+	"cnb.cool/svn/vdk/av/event"
+	"cnb.cool/svn/vdk/format"
+	"cnb.cool/svn/vdk/format/rtsp"
+)
+
+func main() {
+	basicEventBus()
+	wrappedDemuxerMonitor()
+	asyncEventBus()
+	eventDashboard()
+}
+
+// basicEventBus demonstrates the core event bus with handlers for specific events.
+func basicEventBus() {
+	// Create event bus
+	bus := event.NewBus()
+
+	// ── Register handlers for specific events ─────────────────────────────
+	bus.On(event.Connected, func(d event.Data) {
+		log.Printf("[CONNECTED] protocol=%s url=%s", d.Protocol, d.URL)
+	})
+
+	bus.On(event.StreamReady, func(d event.Data) {
+		log.Printf("[STREAM READY] %d codec(s) detected", len(d.Codec))
+		for i, cd := range d.Codec {
+			log.Printf("  codec[%d]: type=%s", i, cd.Type())
+		}
+	})
+
+	bus.On(event.Error, func(d event.Data) {
+		log.Printf("[ERROR] %s", d.Error)
+	})
+
+	bus.On(event.Disconnected, func(d event.Data) {
+		log.Printf("[DISCONNECTED] url=%s", d.URL)
+	})
+
+	bus.On(event.Reconnecting, func(d event.Data) {
+		log.Printf("[RECONNECTING] url=%s", d.URL)
+	})
+
+	bus.On(event.CodecChange, func(d event.Data) {
+		log.Printf("[CODEC CHANGE] %d new codec(s)", len(d.Codec))
+	})
+
+	bus.On(event.PacketRead, func(d event.Data) {
+		// Fires on every packet — use sparingly for debugging only
+		// log.Printf("[PKT] idx=%d size=%d", d.Packet.Idx, len(d.Packet.Data))
+	})
+
+	bus.On(event.Stats, func(d event.Data) {
+		log.Printf("[STATS] url=%s", d.URL)
+	})
+}
+
+// wrappedDemuxerMonitor uses WrapDemuxer to automatically emit events
+// from any demuxer without modifying its implementation.
+func wrappedDemuxerMonitor() {
+	format.RegisterAll()
+
+	// Open a raw demuxer
+	rawDemuxer, err := format.Open("rtsp://admin:password@192.168.1.100:554/stream1")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer rawDemuxer.Close()
+
+	// Wrap it — events are emitted automatically for lifecycle operations
+	hooked := event.WrapDemuxer(rawDemuxer,
+		event.WithProtocol("rtsp"),
+		event.WithURL("rtsp://admin:password@192.168.1.100:554/stream1"),
+	)
+
+	// Register event handlers on the wrapped demuxer
+	hooked.On(event.StreamReady, func(d event.Data) {
+		fmt.Printf("Stream ready: %d codecs\n", len(d.Codec))
+	})
+
+	hooked.On(event.Connected, func(d event.Data) {
+		fmt.Printf("Connected to %s (%s)\n", d.URL, d.Protocol)
+	})
+
+	hooked.On(event.Error, func(d event.Data) {
+		fmt.Printf("Error: %s\n", d.Error)
+	})
+
+	// Streams() automatically emits StreamReady event
+	streams, err := hooked.Streams()
+	if err != nil {
+		log.Fatal(err)
+	}
+	_ = streams
+
+	// Read packets — PacketRead events are emitted for each
+	for {
+		pkt, err := hooked.ReadPacket()
+		if err != nil {
+			break
+		}
+		_ = pkt
+	}
+}
+
+// asyncEventBus uses an async event bus with a bounded queue.
+// Events are dispatched in a background goroutine — handlers must not block.
+func asyncEventBus() {
+	// Create async bus with queue size 256, dropping oldest events when full
+	bus := event.NewBusWithOptions(event.WithAsyncQueue(256, event.DropOldest))
+
+	bus.On(event.Error, func(d event.Data) {
+		// This handler runs in a goroutine — don't assume ordering
+		log.Printf("[ASYNC ERROR] %s", d.Error)
+	})
+
+	bus.On(event.StreamReady, func(d event.Data) {
+		log.Printf("[ASYNC STREAM READY] %d codecs", len(d.Codec))
+	})
+
+	// When using async bus, emit events manually if needed
+	bus.Emit(event.Connected, event.Data{
+		Protocol: "rtsp",
+		URL:      "rtsp://camera/live",
+	})
+}
+
+// eventDashboard creates a comprehensive monitoring example with all events.
+func eventDashboard() {
+	bus := event.NewBus()
+
+	// ── Connection lifecycle ──────────────────────────────────────────────
+	bus.On(event.Connecting, func(d event.Data) {
+		log.Printf("⏳ Connecting to %s", d.URL)
+	})
+	bus.On(event.Connected, func(d event.Data) {
+		log.Printf("✅ Connected to %s (%s)", d.URL, d.Protocol)
+	})
+	bus.On(event.Handshaking, func(d event.Data) {
+		log.Printf("🤝 Handshaking with %s", d.URL)
+	})
+	bus.On(event.Handshaked, func(d event.Data) {
+		log.Printf("🤝 Handshake complete")
+	})
+
+	// ── Stream events ─────────────────────────────────────────────────────
+	bus.On(event.StreamReady, func(d event.Data) {
+		log.Printf("🎬 Stream ready — %d codecs:", len(d.Codec))
+		for _, cd := range d.Codec {
+			log.Printf("   • %s", cd.Type())
+		}
+	})
+	bus.On(event.CodecChange, func(d event.Data) {
+		log.Printf("🔄 Codec change detected — %d new codecs", len(d.Codec))
+	})
+
+	// ── Packet events ─────────────────────────────────────────────────────
+	bus.On(event.PacketRead, func(d event.Data) {
+		// DEBUG only: comment out in production
+		// log.Printf("📥 Packet: idx=%d time=%s size=%d keyframe=%v",
+		//     d.Packet.Idx, d.Packet.Time, len(d.Packet.Data), d.Packet.IsKeyFrame)
+	})
+	bus.On(event.PacketWrite, func(d event.Data) {
+		// DEBUG only
+	})
+
+	// ── Error & reconnect ─────────────────────────────────────────────────
+	bus.On(event.Error, func(d event.Data) {
+		log.Printf("❌ Error: %s", d.Error)
+	})
+	bus.On(event.Disconnecting, func(d event.Data) {
+		log.Printf("👋 Disconnecting from %s", d.URL)
+	})
+	bus.On(event.Disconnected, func(d event.Data) {
+		log.Printf("🔌 Disconnected from %s", d.URL)
+	})
+	bus.On(event.Reconnecting, func(d event.Data) {
+		log.Printf("🔄 Reconnecting to %s...", d.URL)
+	})
+	bus.On(event.Reconnected, func(d event.Data) {
+		log.Printf("✅ Reconnected to %s", d.URL)
+	})
+
+	// ── Catch-all handler ─────────────────────────────────────────────────
+	bus.OnAll(func(d event.Data) {
+		// Log all events — useful for audit/debug
+		// log.Printf("[ALL] event=%s url=%s", d.EventName, d.URL)
+	})
+
+	_ = bus
+	_ = rtsp.Dial
+	_ = time.Now
+	_ = os.Stdout
+}

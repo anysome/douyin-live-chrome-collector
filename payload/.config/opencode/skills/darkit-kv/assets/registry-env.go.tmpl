@@ -1,0 +1,178 @@
+// registry-env.go.tmpl — Multi-binding registry from environment variables with cleanup
+// Use this template when your application needs to connect to multiple KV bindings
+// or load binding configuration from environment variables.
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	kv "cnb.cool/svn/kv"
+)
+
+func main() {
+	loadFromEnvironment()
+	consumeFromEnvironment()
+	fetchFromControlPlane()
+	multiBindingRegistry()
+	gracefulShutdown()
+}
+
+// loadFromEnvironment loads bindings from the EO_KV_BINDINGS env variable.
+// The env var can be plain JSON or base64-encoded JSON.
+func loadFromEnvironment() {
+	// Set up env var for demo (normally set by EdgeOne Pages runtime)
+	// CUSTOMIZE: or set via os.Setenv for local development
+	_ = os.Setenv("EO_KV_BINDINGS", `[{
+		"name": "sessions",
+		"userId": "user_xxx",
+		"userKey": "key_xxx",
+		"namespace": "ns_sessions",
+		"serviceName": "kvdb.internal",
+		"servicePort": 6379
+	}]`)
+
+	// LoadRegistryFromEnv reads EO_KV_BINDINGS and creates clients
+	registry, ok, err := kv.LoadRegistryFromEnv(
+		kv.WithConnectTimeout(10*time.Second),
+		kv.WithCommandTimeout(10*time.Second),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if !ok {
+		log.Fatal("EO_KV_BINDINGS environment variable not set")
+	}
+	defer registry.Close()
+
+	// List available binding names
+	fmt.Println("Available bindings:", registry.Names())
+
+	// Get a specific client by name
+	client, err := registry.Client("sessions")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	_ = client.PutString(ctx, "session_abc", "user_data")
+	fmt.Println("Wrote to sessions binding")
+}
+
+// consumeFromEnvironment loads bindings and clears the env var (recommended for production).
+func consumeFromEnvironment() {
+	// ConsumeRegistryFromEnv loads bindings AND deletes EO_KV_BINDINGS from env.
+	// This prevents sensitive credentials from lingering in process memory env.
+	registry, ok, err := kv.ConsumeRegistryFromEnv(
+		kv.WithConnectTimeout(10*time.Second),
+	)
+	if err != nil || !ok {
+		return
+	}
+	defer registry.Close()
+
+	// After ConsumeRegistryFromEnv, the env var is cleared
+	_, exists := os.LookupEnv("EO_KV_BINDINGS")
+	fmt.Printf("EO_KV_BINDINGS still in env: %v\n", exists) // false
+}
+
+// fetchFromControlPlane fetches bindings from the EdgeOne Pages API.
+func fetchFromControlPlane() {
+	ctx := context.Background()
+
+	// CUSTOMIZE: your EdgeOne API token and project ID
+	token := "YOUR_EDGEONE_TOKEN"
+	projectID := "pages-xxxx"
+
+	registry, err := kv.FetchRegistry(
+		ctx,
+		kv.RegionGlobal,  // or kv.RegionChina
+		token,
+		projectID,
+		nil, // default control plane options
+		kv.WithConnectTimeout(10*time.Second),
+		kv.WithCommandTimeout(10*time.Second),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer registry.Close()
+
+	fmt.Println("Fetched bindings:", registry.Names())
+}
+
+// multiBindingRegistry demonstrates using multiple KV bindings in one app.
+func multiBindingRegistry() {
+	// CUSTOMIZE: your binding configurations
+	bindings := []kv.Binding{
+		{
+			Name:        "sessions",
+			UserID:      "user_sessions",
+			UserKey:     "key_sessions",
+			Namespace:   "ns_sessions",
+			ServiceName: "kvdb-sessions.internal",
+			ServicePort: 6379,
+		},
+		{
+			Name:        "cache",
+			UserID:      "user_cache",
+			UserKey:     "key_cache",
+			Namespace:   "ns_cache",
+			ServiceName: "kvdb-cache.internal",
+			ServicePort: 6379,
+		},
+	}
+
+	registry, err := kv.NewRegistry(bindings,
+		kv.WithConnectTimeout(10*time.Second),
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer registry.Close()
+
+	// Access specific bindings by name
+	sessionsClient, _ := registry.Client("sessions")
+	cacheClient, _ := registry.Client("cache")
+
+	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	_ = sessionsClient.PutString(ctx, "sid_123", "session_data")
+	_ = cacheClient.PutString(ctx, "page_home", "<cached HTML>")
+	fmt.Println("Using multiple KV bindings")
+}
+
+// gracefulShutdown demonstrates proper cleanup with signal handling.
+func gracefulShutdown() {
+	registry, ok, _ := kv.LoadRegistryFromEnv()
+	if !ok {
+		return
+	}
+
+	// Set up signal handler for graceful shutdown
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+
+	go func() {
+		<-sigCh
+		fmt.Println("Shutting down...")
+		// Close all clients in the registry
+		if err := registry.Close(); err != nil {
+			log.Printf("Registry close error: %v", err)
+		}
+		os.Exit(0)
+	}()
+
+	// ... application runs ...
+	_ = registry
+}

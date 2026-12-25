@@ -1,0 +1,266 @@
+// query-builder.go.tmpl — Generic QueryBuilder with compound conditions
+// Use this template when building complex queries with compound conditions,
+// pagination, iteration, and field extraction.
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"cnb.cool/svn/pkg/nutsdb-orm"
+	"cnb.cool/svn/pkg/nutsdb-orm/q"
+)
+
+type User struct {
+	nutsorm.TimestampModel
+	ID       int    `nutsorm:"id,increment"`
+	Email    string `nutsorm:"unique"`
+	Name     string `nutsorm:"index"`
+	Age      int
+	Status   int    `nutsorm:"index"`
+	City     string `nutsorm:"index"`
+}
+
+type Article struct {
+	nutsorm.TimestampModel
+	ID       int    `nutsorm:"id,increment"`
+	Title    string `nutsorm:"unique"`
+	AuthorID int    `nutsorm:"index"`
+	Status   int    `nutsorm:"index"`
+}
+
+func main() {
+	db := openDB()
+	defer db.Close()
+
+	db.Init(&User{})
+	db.Init(&Article{})
+
+	comparisonConditions(db)
+	compoundConditions(db)
+	pagination(db)
+	iteration(db)
+	fieldExtraction(db)
+	advancedPatterns(db)
+}
+
+func comparisonConditions(db *nutsorm.Node) {
+	// ── Equality ──────────────────────────────────────────────────────────
+	users, _ := nutsorm.Query[User](db).Eq("Status", 1).Find()
+	fmt.Printf("Active users: %d\n", len(users))
+
+	// ── Not equal ─────────────────────────────────────────────────────────
+	users, _ = nutsorm.Query[User](db).Neq("Status", 0).Find()
+
+	// ── Greater/Less than ────────────────────────────────────────────────
+	users, _ = nutsorm.Query[User](db).Gt("Age", 18).Find()
+	users, _ = nutsorm.Query[User](db).Gte("Age", 18).Find()
+	users, _ = nutsorm.Query[User](db).Lt("Age", 65).Find()
+	users, _ = nutsorm.Query[User](db).Lte("Age", 65).Find()
+
+	// ── Between (inclusive) ──────────────────────────────────────────────
+	users, _ = nutsorm.Query[User](db).Between("Age", 18, 65).Find()
+
+	// ── NotBetween (exclusive) ────────────────────────────────────────────
+	users, _ = nutsorm.Query[User](db).NotBetween("Age", 0, 17).Find()
+
+	// ── In / NotIn ────────────────────────────────────────────────────────
+	users, _ = nutsorm.Query[User](db).In("Status", 1, 2, 3).Find()
+	users, _ = nutsorm.Query[User](db).NotIn("Status", -1, 0).Find()
+
+	// ── Like (prefix match, string fields only) ──────────────────────────
+	users, _ = nutsorm.Query[User](db).Like("Name", "Admin").Find()
+	users, _ = nutsorm.Query[User](db).NotLike("Name", "Test").Find()
+
+	// ── Null checks ──────────────────────────────────────────────────────
+	users, _ = nutsorm.Query[User](db).IsNull("DeletedAt").Find()
+	users, _ = nutsorm.Query[User](db).IsNotNull("Email").Find()
+}
+
+func compoundConditions(db *nutsorm.Node) {
+	// ── AND: all conditions must match ────────────────────────────────────
+	users, err := nutsorm.Query[User](db).
+		Where(q.And(
+			q.Eq("Status", 1),
+			q.Gt("Age", 25),
+		)).
+		Find()
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("Active users over 25: %d\n", len(users))
+
+	// ── OR: any condition can match ───────────────────────────────────────
+	users, _ = nutsorm.Query[User](db).
+		Where(q.Or(
+			q.Eq("City", "Beijing"),
+			q.Eq("City", "Shanghai"),
+		)).
+		Find()
+
+	// ── Nested AND/OR ────────────────────────────────────────────────────
+	users, _ = nutsorm.Query[User](db).
+		Where(q.And(
+			q.Eq("Status", 1),
+			q.Or(
+				q.Gt("Age", 50),
+				q.Like("Name", "Admin"),
+			),
+		)).
+		Find()
+	// Reads: Status == 1 AND (Age > 50 OR Name starts with "Admin")
+
+	// ── NOT ──────────────────────────────────────────────────────────────
+	users, _ = nutsorm.Query[User](db).
+		Where(q.Not(q.Eq("Status", 0))).
+		Find()
+
+	// ── q.True() — match all (useful for dynamic query building) ─────────
+	users, _ = nutsorm.Query[User](db).
+		Where(q.True()).
+		Find()
+}
+
+func pagination(db *nutsorm.Node) {
+	// ── Paginate (returns data + total + total pages + hasMore) ──────────
+	result, err := nutsorm.Query[User](db).
+		Eq("Status", 1).
+		Paginate(1, 20) // page 1, 20 per page
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	fmt.Printf("Page %d: %d items\n", 1, len(result.Data))
+	fmt.Printf("Total: %d, Pages: %d, HasMore: %v\n",
+		result.Total, result.TotalPages, result.HasMore)
+
+	// Access data with type safety
+	for _, user := range result.Data {
+		fmt.Printf("  %s (age %d)\n", user.Name, user.Age)
+	}
+
+	// ── Page (alias for Paginate) ────────────────────────────────────────
+	result, _ = nutsorm.Query[User](db).Eq("Status", 1).Page(2, 20)
+
+	// ── Skip/Limit ───────────────────────────────────────────────────────
+	users, _ := nutsorm.Query[User](db).
+		Skip(100).
+		Limit(10).
+		Find()
+
+	// ── Reverse order ────────────────────────────────────────────────────
+	users, _ = nutsorm.Query[User](db).
+		Eq("Status", 1).
+		Reverse().
+		Find()
+
+	_ = users
+}
+
+func iteration(db *nutsorm.Node) {
+	// ── Iterator (Go 1.25+ iter.Seq2) ───────────────────────────────────
+	// Memory-efficient: processes one record at a time
+	for user, err := range nutsorm.Query[User](db).Eq("Status", 1).Iter() {
+		if err != nil {
+			log.Printf("iteration error: %v", err)
+			break
+		}
+		fmt.Printf("  %s\n", user.Name)
+	}
+
+	// ── Chunk processing ─────────────────────────────────────────────────
+	// Process records in batches of N
+	err := nutsorm.Query[User](db).Eq("Status", 1).Chunk(100, func(users []User) bool {
+		for _, u := range users {
+			fmt.Printf("  Processing: %s\n", u.Name)
+		}
+		return true // return false to stop iteration
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// ── Clone/Reset a query ──────────────────────────────────────────────
+	base := nutsorm.Query[User](db).Eq("Status", 1)
+
+	// Clone preserves the query for reuse
+	active := base.Clone().Eq("Age", 25)
+	inactive := base.Clone().Eq("Age", 0)
+
+	activeUsers, _ := active.Find()
+	inactiveUsers, _ := inactive.Find()
+	_ = activeUsers
+	_ = inactiveUsers
+}
+
+func fieldExtraction(db *nutsorm.Node) {
+	// ── ValueAs: extract single value from first matching record ─────────
+	qb := nutsorm.Query[User](db).Eq("Email", "alice@example.com")
+	email, err := nutsorm.ValueAs[string](qb, "Email")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("Email: %s\n", email)
+
+	// ── Pluck: extract one field from all matching records ───────────────
+	names, err := nutsorm.Pluck[string](nutsorm.Query[User](db).Eq("Status", 1), "Name")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("Names: %v\n", names)
+
+	// ── PluckUnique: extract unique values ───────────────────────────────
+	ages, err := nutsorm.PluckUnique[int](nutsorm.Query[User](db), "Age")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("Unique ages: %v\n", ages)
+}
+
+func advancedPatterns(db *nutsorm.Node) {
+	// ── FindOrEmpty: returns empty slice if no matches ───────────────────
+	users, _ := nutsorm.Query[User](db).Eq("Age", 999).FindOrEmpty()
+	fmt.Printf("Found: %d (or empty)\n", len(users))
+
+	// ── FindOrFail: returns error if no matches ──────────────────────────
+	users, err := nutsorm.Query[User](db).Eq("Age", 999).FindOrFail()
+	if err != nil {
+		fmt.Println("No users found with Age=999")
+	}
+	_ = users
+
+	// ── Random sampling ──────────────────────────────────────────────────
+	users, _ = nutsorm.Query[User](db).Eq("Status", 1).Random(5)
+	fmt.Printf("Random 5: %d users\n", len(users))
+
+	// ── Dynamic query building ───────────────────────────────────────────
+	buildDynamicQuery(db, "Alice", 25)
+}
+
+// buildDynamicQuery demonstrates building queries dynamically based on
+// optional filter parameters (common in API handlers).
+func buildDynamicQuery(db *nutsorm.Node, nameFilter string, minAge int) {
+	qb := nutsorm.Query[User](db)
+
+	// Add conditions dynamically
+	if nameFilter != "" {
+		qb = qb.Like("Name", nameFilter)
+	}
+	if minAge > 0 {
+		qb = qb.Gt("Age", minAge)
+	}
+
+	users, _ := qb.Limit(50).Find()
+	fmt.Printf("Dynamic query result: %d users\n", len(users))
+	_ = users
+}
+
+func openDB() *nutsorm.Node {
+	db, err := nutsorm.Open("/data/appdb", nutsorm.WithHighPerformance())
+	if err != nil {
+		log.Fatal(err)
+	}
+	return db
+}

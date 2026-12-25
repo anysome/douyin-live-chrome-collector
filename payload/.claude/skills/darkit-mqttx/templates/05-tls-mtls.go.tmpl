@@ -1,0 +1,48 @@
+// 模板：TLS 单向 / 双向 + 证书热重载
+// 双向 mTLS 用 EnhancedTLSConfig；单向（仅校验 broker）用 SecureConnect 快捷入口。
+package main
+
+import (
+	"crypto/tls"
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/darkit/mqttx"
+)
+
+func main() {
+	m := mqttx.NewSessionManager()
+	defer m.Close()
+
+	// 双向 TLS + 证书热重载
+	tlsCfg := mqttx.NewEnhancedTLSConfig().
+		WithCACert("/etc/ssl/ca.crt", "pem"). // 替换为你的 CA
+		WithClientCert("/etc/ssl/client.crt", "/etc/ssl/client.key", "pem", "pem"). // 客户端证书当前仅支持 PEM
+		WithTLSVersion(tls.VersionTLS12, tls.VersionTLS13).
+		WithAutoReload(true, time.Minute). // 证书文件变化时自动重建客户端+重连
+		WithCertExpireWarning(30 * 24 * time.Hour)
+
+	opts, err := mqttx.NewSessionBuilder("mtls").
+		Brokers("ssl://broker.example.com:8883"). // TLS 用 ssl:// 前缀
+		Auth("username", "password").
+		EnhancedTLS(tlsCfg).
+		AutoReconnect().
+		Build()
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := m.AddSession(opts); err != nil {
+		log.Fatal(err)
+	}
+
+	// 单向 TLS（仅校验 broker 证书）可用快捷入口：
+	// opts, _ := mqttx.SecureConnect("tls", "ssl://broker.example.com:8883", "/etc/ssl/ca.crt").Build()
+	// _ = m.AddSession(opts)
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	<-sig
+}

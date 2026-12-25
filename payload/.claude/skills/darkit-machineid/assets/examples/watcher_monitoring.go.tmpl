@@ -1,0 +1,60 @@
+package main
+
+import (
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/darkit/machineid/cert"
+)
+
+func main() {
+	auth, err := cert.NewAuthorizer().
+		WithRuntimeVersion("1.0.0").
+		Build()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	req, err := cert.NewClientRequest().
+		WithMachineID("MONITOR12345678ABCDEFGH12345678ABCDEFGH12345678ABCDEFGH12345678").
+		WithExpiry(time.Now().Add(2 * time.Hour)).
+		WithCompany("Example Co", "Ops").
+		WithContact("Monitor", "13800138000", "monitor@example.com").
+		WithMinClientVersion("1.0.0").
+		WithValidityDays(1).
+		Build()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	issued, err := auth.IssueClientCert(req)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	callback := func(event cert.WatchEvent, clientInfo *cert.ClientInfo, err error) {
+		fmt.Printf("event=%s\n", event)
+		if clientInfo != nil {
+			fmt.Printf("company=%s expires_at=%s\n", clientInfo.CompanyName, clientInfo.ExpiryDate.Format(time.RFC3339))
+		}
+		if err != nil {
+			fmt.Printf("watch_error=%v\n", err)
+		}
+	}
+
+	watcher, err := auth.Watch(issued.CertPEM, req.Identity.MachineID, callback, 30*time.Second, time.Hour)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer watcher.Stop()
+
+	stats := watcher.Stats()
+	fmt.Printf("is_running=%v check_interval=%v check_count=%v\n",
+		stats["is_running"],
+		stats["check_interval"],
+		stats["check_count"],
+	)
+
+	time.Sleep(2 * time.Second)
+}

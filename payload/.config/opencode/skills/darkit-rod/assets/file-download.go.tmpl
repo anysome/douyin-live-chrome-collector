@@ -1,0 +1,171 @@
+// file-download.go.tmpl
+// File download template using browser.MustWaitDownload().
+// Demonstrates downloading files via clicks, saving to disk, and handling
+// download events programmatically.
+//
+// Customize: download URL/selector, output directory, file validation.
+
+package main
+
+import (
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/go-rod/rod"
+	"github.com/go-rod/rod/lib/proto"
+)
+
+func main() {
+	browser := rod.New().MustConnect()
+	defer browser.MustClose()
+
+	// =========================================================================
+	// 1. Basic Download — Click a link and wait for download to complete
+	// =========================================================================
+
+	page := browser.MustPage("https://example.com")
+	page.MustWaitStable()
+
+	// Set up download wait BEFORE clicking the download link
+	wait := browser.MustWaitDownload()
+
+	// Click the download link (or button that triggers download)
+	// Customize this selector to match your page
+	page.MustElement("a[download], .download-btn").MustClick()
+
+	// Wait for the download to complete — returns download info
+	info := wait()
+	fmt.Printf("Download started: %s (GUID: %s)\n", info.SuggestedFilename, info.GUID)
+
+	// The downloaded file is saved to a temp directory by default.
+	// Use browser.WaitDownload(dir) to specify a directory:
+	//
+	//   wait := browser.MustWaitDownload("/path/to/downloads")
+	//   page.MustElement(".download-btn").MustClick()
+	//   info := wait()
+
+	// =========================================================================
+	// 2. Download to Specific Directory
+	// =========================================================================
+
+	downloadDir := "./downloads"
+	os.MkdirAll(downloadDir, 0755)
+
+	// You can configure Chrome's download path via launcher flags:
+	// u := launcher.New().
+	//     Set("download.default_directory", downloadDir).
+	//     Set("download.prompt_for_download", "false").
+	//     MustLaunch()
+	// browser := rod.New().ControlURL(u).MustConnect()
+
+	_ = downloadDir
+
+	// =========================================================================
+	// 3. Download via JavaScript — For direct URL downloads
+	// =========================================================================
+
+	// Navigate to a page and trigger download via JS
+	// page.MustNavigate("https://example.com/files")
+	//
+	// // Use page.GetResource to fetch a resource directly
+	// data := page.MustGetResource("https://example.com/file.pdf")
+	// os.WriteFile("downloaded.pdf", data, 0644)
+	//
+	// // Or trigger download via JavaScript
+	// page.MustEval(`() => {
+	//     var a = document.createElement('a');
+	//     a.href = '/api/export?format=csv';
+	//     a.download = 'data.csv';
+	//     a.click();
+	// }`)
+	// wait := browser.MustWaitDownload()
+	// info := wait()
+
+	// =========================================================================
+	// 4. Download Multiple Files
+	// =========================================================================
+
+	// Download files = page.MustElements(".download-link")
+	// for i, link := range files {
+	//     wait := browser.MustWaitDownload()
+	//     link.MustClick()
+	//     info := wait()
+	//     fmt.Printf("Download %d: %s\n", i+1, info.SuggestedFilename)
+	// }
+
+	// =========================================================================
+	// 5. Download with Progress Tracking
+	// =========================================================================
+
+	// Use CDP events to track download progress
+	// page := browser.MustPage("https://example.com")
+	//
+	// downloadCh := make(chan *proto.PageDownloadProgress, 10)
+	// stop := page.EachEvent(func(e *proto.PageDownloadProgress) {
+	//     downloadCh <- e
+	// })
+	// defer stop()
+	//
+	// go func() {
+	//     for progress := range downloadCh {
+	//         if progress.TotalBytes > 0 {
+	//             pct := float64(progress.ReceivedBytes) / float64(progress.TotalBytes) * 100
+	//             log.Printf("Download: %.1f%% (%d/%d bytes)",
+	//                 pct, progress.ReceivedBytes, progress.TotalBytes)
+	//         }
+	//     }
+	// }()
+	//
+	// page.MustElement(".download-btn").MustClick()
+
+	// =========================================================================
+	// 6. Find and Download Files from a Page
+	// =========================================================================
+
+	// Auto-discover all downloadable links on a page
+	// page.MustNavigate("https://example.com/resources").MustWaitStable()
+	//
+	// links := page.MustElements("a[href$='.pdf'], a[href$='.csv'], a[href$='.xlsx']")
+	// fmt.Printf("Found %d downloadable files\n", len(links))
+	//
+	// for i, link := range links {
+	//     href, _ := link.Attribute("href")
+	//     if href == nil {
+	//         continue
+	//     }
+	//     text, _ := link.Text()
+	//     fmt.Printf("%d. %s — %s\n", i+1, text, *href)
+	// }
+
+	// =========================================================================
+	// 7. Save Downloaded File
+	// =========================================================================
+
+	// If using MustGetResource for direct download:
+	// data := page.MustGetResource("https://example.com/data.csv")
+	// filename := sanitizeFilename("data.csv")
+	// err := os.WriteFile(filepath.Join(downloadDir, filename), data, 0644)
+	// if err != nil {
+	//     log.Fatalf("failed to save file: %v", err)
+	// }
+	// fmt.Printf("Saved: %s (%d bytes)\n", filename, len(data))
+
+	fmt.Println("Download template ready. Customize selectors and paths for your use case.")
+}
+
+// sanitizeFilename cleans a filename string for safe filesystem use.
+func sanitizeFilename(name string) string {
+	name = filepath.Base(name)
+	name = strings.TrimSpace(name)
+	// Remove or replace problematic characters
+	for _, c := range []string{"/", "\\", ":", "*", "?", "\"", "<", ">", "|"} {
+		name = strings.ReplaceAll(name, c, "_")
+	}
+	if name == "" || name == "." {
+		name = "download"
+	}
+	return name
+}

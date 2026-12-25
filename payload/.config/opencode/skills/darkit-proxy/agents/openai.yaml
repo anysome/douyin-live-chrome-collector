@@ -1,0 +1,4 @@
+interface:
+  display_name: "Darkit Proxy"
+  short_description: "Production Go proxy integration guide"
+  default_prompt: "Use $darkit-proxy to integrate github.com/darkit/proxy with multi-port Hub ingress, SNI, transparent proxy, policy audit logs, Prometheus metrics, and context shutdown."

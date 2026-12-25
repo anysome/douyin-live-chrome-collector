@@ -1,0 +1,224 @@
+// web-scraper.go.tmpl
+// Complete web scraper template with pagination, data extraction, and
+// concurrent page scraping via PagePool.
+//
+// Customize: TARGET_URL, page selectors, data struct fields, concurrency level.
+
+package main
+
+import (
+	"encoding/csv"
+	"fmt"
+	"log"
+	"os"
+	"strconv"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/go-rod/rod"
+)
+
+// =============================================================================
+// Configuration — customize these values
+// =============================================================================
+
+const (
+	BaseURL    = "https://example.com/products" // Base URL for the site to scrape
+	StartPage  = 1                               // First page to scrape
+	EndPage    = 5                               // Last page to scrape (inclusive)
+	MaxWorkers = 3                               // Concurrent page pool size
+	OutputFile = "products.csv"                  // Output CSV file path
+)
+
+// Product holds the scraped data. Add/remove fields as needed.
+type Product struct {
+	Title       string
+	Price       string
+	Description string
+	Rating      string
+	ImageURL    string
+	ProductURL  string
+}
+
+// =============================================================================
+// Scraper
+// =============================================================================
+
+type Scraper struct {
+	browser *rod.Browser
+	pool    *rod.PagePool
+}
+
+func NewScraper() *Scraper {
+	browser := rod.New().MustConnect()
+	return &Scraper{
+		browser: browser,
+		pool:    rod.NewPagePool(MaxWorkers),
+	}
+}
+
+func (s *Scraper) Close() {
+	// Close all pooled pages
+	s.pool.Cleanup(func(p *rod.Page) { p.MustClose() })
+	s.browser.MustClose()
+}
+
+// getPage returns a page from the pool (creates incognito page if needed).
+// Always call returnPage after use.
+func (s *Scraper) getPage() *rod.Page {
+	return s.pool.MustGet(func() *rod.Page {
+		return s.browser.MustIncognito().MustPage("about:blank")
+	})
+}
+
+func (s *Scraper) returnPage(p *rod.Page) {
+	s.pool.Put(p)
+}
+
+// scrapePage scrapes a single page and returns extracted products.
+func (s *Scraper) scrapePage(pageNum int) ([]Product, error) {
+	page := s.getPage()
+	defer s.returnPage(page)
+
+	url := fmt.Sprintf("%s?page=%d", BaseURL, pageNum)
+	log.Printf("[Page %d] Navigating to %s", pageNum, url)
+
+	page.MustNavigate(url).MustWaitStable()
+
+	// --- Extract product cards ---
+	// Customize the selector below to match the target site's structure.
+	cardEls := page.MustElements(".product-card")
+	if len(cardEls) == 0 {
+		return nil, fmt.Errorf("no product cards found on page %d", pageNum)
+	}
+
+	var products []Product
+	for _, card := range cardEls {
+		product := Product{}
+
+		// Title — customize selector
+		if el := card.Element(".product-title"); el != nil {
+			product.Title, _ = el.Text()
+		}
+
+		// Price — customize selector
+		if el := card.Element(".price"); el != nil {
+			product.Price, _ = el.Text()
+		}
+
+		// Description — customize selector
+		if el := card.Element(".description"); el != nil {
+			product.Description, _ = el.Text()
+		}
+
+		// Rating — customize selector
+		if el := card.Element(".rating"); el != nil {
+			product.Rating, _ = el.Text()
+		}
+
+		// Image URL — from data attribute or src
+		if el := card.Element("img"); el != nil {
+			if src := el.MustAttribute("data-src"); src != nil {
+				product.ImageURL = *src
+			} else if src := el.MustAttribute("src"); src != nil {
+				product.ImageURL = *src
+			}
+		}
+
+		// Product link — customize selector
+		if el := card.Element("a.product-link"); el != nil {
+			if href := el.MustAttribute("href"); href != nil {
+				product.ProductURL = *href
+			}
+		}
+
+		products = append(products, product)
+	}
+
+	log.Printf("[Page %d] Extracted %d products", pageNum, len(products))
+	return products, nil
+}
+
+// scrapeAll scrapes all pages concurrently.
+func (s *Scraper) scrapeAll() []Product {
+	var (
+		allProducts []Product
+		mu          sync.Mutex
+		total       atomic.Int64
+	)
+
+	var wg sync.WaitGroup
+	for pageNum := StartPage; pageNum <= EndPage; pageNum++ {
+		wg.Add(1)
+		go func(pn int) {
+			defer wg.Done()
+			products, err := s.scrapePage(pn)
+			if err != nil {
+				log.Printf("[Page %d] Error: %v", pn, err)
+				return
+			}
+			mu.Lock()
+			allProducts = append(allProducts, products...)
+			mu.Unlock()
+			total.Add(int64(len(products)))
+		}(pageNum)
+	}
+	wg.Wait()
+
+	log.Printf("Total scraped: %d products from %d pages",
+		total.Load(), EndPage-StartPage+1)
+	return allProducts
+}
+
+// =============================================================================
+// Output
+// =============================================================================
+
+func writeCSV(products []Product, filename string) error {
+	f, err := os.Create(filename)
+	if err != nil {
+		return fmt.Errorf("create file: %w", err)
+	}
+	defer f.Close()
+
+	writer := csv.NewWriter(f)
+	defer writer.Flush()
+
+	// Header
+	header := []string{"Title", "Price", "Description", "Rating", "ImageURL", "ProductURL"}
+	if err := writer.Write(header); err != nil {
+		return fmt.Errorf("write header: %w", err)
+	}
+
+	// Rows
+	for _, p := range products {
+		row := []string{p.Title, p.Price, p.Description, p.Rating, p.ImageURL, p.ProductURL}
+		if err := writer.Write(row); err != nil {
+			return fmt.Errorf("write row: %w", err)
+		}
+	}
+
+	log.Printf("Wrote %d rows to %s", len(products), filename)
+	return nil
+}
+
+// =============================================================================
+// Main
+// =============================================================================
+
+func main() {
+	start := time.Now()
+
+	scraper := NewScraper()
+	defer scraper.Close()
+
+	products := scraper.scrapeAll()
+
+	if err := writeCSV(products, OutputFile); err != nil {
+		log.Fatalf("Failed to write CSV: %v", err)
+	}
+
+	fmt.Printf("Scraping complete in %v\n", time.Since(start))
+	_ = strconv.Itoa // suppress unused import
+}

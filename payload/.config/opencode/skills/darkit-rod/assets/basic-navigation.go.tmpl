@@ -1,0 +1,161 @@
+// basic-navigation.go.tmpl
+// Basic page navigation, element finding, clicking, form filling, screenshots.
+// Use this template as a starting point for simple browser automation tasks.
+
+package main
+
+import (
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/go-rod/rod"
+)
+
+func main() {
+	// Launch browser (auto-downloads Chromium on first run)
+	browser := rod.New().MustConnect()
+	defer browser.MustClose()
+
+	// --- Page Navigation ---
+
+	page := browser.MustPage("https://example.com")
+
+	// Wait for the page to fully load (fires on window.onload)
+	page.MustWaitLoad()
+
+	// You can also wait until the page is completely stable
+	// (no network requests, DOM not changing)
+	page.MustWaitStable()
+
+	// Navigate to another URL
+	page.MustNavigate("https://example.com").MustWaitLoad()
+
+	// Navigate back/forward in history
+	page.MustNavigateBack()
+	page.MustNavigateForward()
+
+	// --- Element Finding ---
+
+	// By CSS selector
+	titleEl := page.MustElement("title")
+	fmt.Println("Page title:", titleEl.MustText())
+
+	// By CSS + regex text match
+	link := page.MustElementR("a", "More.*")
+
+	// By XPath
+	heading := page.MustElementX("//h1")
+
+	// Find all matching elements
+	allLinks := page.MustElements("a")
+	fmt.Printf("Found %d links\n", len(allLinks))
+
+	// Check existence (no retry, no panic)
+	has, _, _ := page.Has(".nonexistent-class")
+	fmt.Printf("Element exists: %v\n", has)
+
+	// --- Clicking & Interaction ---
+
+	// Simple click (auto-scrolls into view, waits for interactable)
+	link.MustClick()
+
+	// Double-click and hover
+	// btn.MustDoubleClick().MustHover()
+
+	// --- Form Filling ---
+
+	// Input text into a field
+	// inputEl := page.MustElement("#search")
+	// inputEl.MustInput("Go programming language")
+
+	// Clear field and type new text
+	// inputEl.MustSelectAllText().MustInput("new search term")
+
+	// Type individual keys (for special keys like Enter)
+	// inputEl.MustInput("search term")
+	// page.Keyboard.MustPress(input.Enter)
+
+	// Select from a dropdown
+	// page.MustElement("select#country").MustSelect("United States")
+
+	// Fill a complete form
+	// page.MustElement("#name").MustInput("John Doe")
+	// page.MustElement("#email").MustInput("john@example.com")
+	// page.MustElement("textarea#message").MustInput("Hello, world!")
+	// page.MustElement("#submit-btn").MustClick()
+
+	// --- Screenshots ---
+
+	// Full-page screenshot
+	page.MustScreenshot("screenshot.png")
+
+	// Full-page screenshot (captures entire scrollable page)
+	page.MustScreenshotFullPage("fullpage.png")
+
+	// Screenshot a specific element
+	// page.MustElement(".hero").MustScreenshot("hero.png")
+
+	// PDF generation
+	// page.MustPDF("page.pdf")
+
+	// --- Page Info ---
+
+	html := page.MustHTML()
+	fmt.Printf("Page HTML length: %d bytes\n", len(html))
+
+	// --- Window Management ---
+
+	// Set window size (x, y, width, height)
+	page.MustSetWindow(0, 0, 1280, 800)
+
+	// Fullscreen or minimize
+	// page.MustWindowFullscreen()
+	// page.MustWindowMinimize()
+
+	// --- Cleanup ---
+	// browser.MustClose() is called via defer above.
+	// This is critical to prevent zombie Chrome processes.
+	fmt.Println("Done!")
+
+	// --- Advanced: Timeout & Error Handling ---
+
+	// Use Timeout to scope operations with a deadline
+	// page.Timeout(10 * time.Second).MustElement(".result").MustText()
+
+	// Cancel a timeout scope
+	// page.CancelTimeout().MustWaitLoad()
+
+	// Use standard error handling instead of Must* panics
+	// el, err := page.Element(".result")
+	// if err != nil {
+	//     log.Printf("element not found: %v", err)
+	// }
+
+	// Recover from Must* panics
+	// err := rod.Try(func() {
+	//     page.MustElement(".nonexistent").MustClick()
+	// })
+	// if err != nil {
+	//     log.Printf("caught error: %v", err)
+	// }
+
+	// --- Wait Helpers ---
+
+	// Wait for no active network requests matching a pattern
+	// page.MustWaitRequestIdle("*.api.*")
+
+	// Wait for a specific element to become visible
+	// page.MustElement(".loading").MustWaitVisible()
+
+	// Wait for navigation to complete
+	// page.MustWaitNavigation()
+
+	// Sleep (use sparingly; prefer Wait* methods)
+	// page.Sleep(2 * time.Second)
+
+	_ = html      // suppress unused warning
+	_ = heading   // suppress unused warning
+	_ = time.Now  // suppress unused warning
+	_ = log.Printf
+}

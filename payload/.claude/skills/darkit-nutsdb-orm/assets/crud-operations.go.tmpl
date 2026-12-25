@@ -1,0 +1,269 @@
+// crud-operations.go.tmpl — Full CRUD template: Save/Update/Upsert/Delete/Find/Query
+// Use this template when implementing basic database operations with nutsdb-orm.
+
+package main
+
+import (
+	"errors"
+	"fmt"
+	"log"
+
+	"cnb.cool/svn/pkg/nutsdb-orm"
+)
+
+type User struct {
+	nutsorm.TimestampModel
+	ID       int    `nutsorm:"id,increment"`
+	Email    string `nutsorm:"unique"`
+	Name     string `nutsorm:"index"`
+	Age      int
+	IsActive bool
+}
+
+type Article struct {
+	nutsorm.FullModel
+	ID       int    `nutsorm:"id,increment"`
+	Title    string `nutsorm:"unique"`
+	AuthorID int    `nutsorm:"index"`
+	Status   int    `nutsorm:"index"`
+	Content  string
+}
+
+func main() {
+	// ── Open database ──────────────────────────────────────────────────────
+	db, err := nutsorm.Open("/data/appdb", nutsorm.WithHighPerformance())
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+
+	// Initialize models (creates buckets + index buckets)
+	db.Init(&User{})
+	db.Init(&Article{})
+
+	// ── CREATE ─────────────────────────────────────────────────────────────
+	createExamples(db)
+
+	// ── READ ───────────────────────────────────────────────────────────────
+	readExamples(db)
+
+	// ── UPDATE ─────────────────────────────────────────────────────────────
+	updateExamples(db)
+
+	// ── DELETE ─────────────────────────────────────────────────────────────
+	deleteExamples(db)
+
+	// ── QUERY ──────────────────────────────────────────────────────────────
+	queryExamples(db)
+}
+
+func createExamples(db *nutsorm.Node) {
+	// ── Save single record (auto-fills ID and timestamps) ─────────────────
+	user := &User{Email: "alice@example.com", Name: "Alice", Age: 30, IsActive: true}
+	err := db.Save(user)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("Created user: ID=%d, Email=%s\n", user.ID, user.Email)
+
+	// ── Save batch ────────────────────────────────────────────────────────
+	users := []*User{
+		{Email: "bob@example.com", Name: "Bob", Age: 25, IsActive: true},
+		{Email: "charlie@example.com", Name: "Charlie", Age: 35, IsActive: false},
+	}
+	err = db.SaveAll(users)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// ── Upsert (insert if not exists, update if exists by unique index) ───
+	existing := &User{ID: user.ID, Name: "Alice Updated", Age: 31}
+	err = db.Upsert(existing)
+	if err != nil {
+		if errors.Is(err, nutsorm.ErrAlreadyExists) {
+			log.Println("Conflict on upsert")
+		}
+	}
+
+	// ── Upsert batch ──────────────────────────────────────────────────────
+	_ = db.UpsertAll(users)
+
+	// ── Unique constraint handling ────────────────────────────────────────
+	duplicate := &User{Email: "alice@example.com", Name: "Duplicate Alice"}
+	err = db.Save(duplicate)
+	if errors.Is(err, nutsorm.ErrAlreadyExists) {
+		log.Println("Email already exists — unique constraint violation")
+	}
+}
+
+func readExamples(db *nutsorm.Node) {
+	// ── Find by primary key ───────────────────────────────────────────────
+	var user User
+	err := db.FindByID(1, &user)
+	if err != nil {
+		if errors.Is(err, nutsorm.ErrNotFound) {
+			log.Println("User not found")
+		}
+		return
+	}
+	fmt.Printf("Found: %s (age %d)\n", user.Name, user.Age)
+
+	// ── Find by unique index ─────────────────────────────────────────────
+	var byEmail User
+	err = db.One("Email", "alice@example.com", &byEmail)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("By email: %s\n", byEmail.Name)
+
+	// ── Find by IDs (batch) ──────────────────────────────────────────────
+	var users []User
+	err = db.FindByIDs([]int{1, 2, 3}, &users)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("Found %d users by IDs\n", len(users))
+
+	// ── All records ──────────────────────────────────────────────────────
+	var allUsers []User
+	err = db.All(&allUsers)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("Total users: %d\n", len(allUsers))
+
+	// ── Exists check ─────────────────────────────────────────────────────
+	exists, err := db.Exists("Email", "alice@example.com", &User{})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("Email exists: %v\n", exists)
+
+	// ── Count ────────────────────────────────────────────────────────────
+	count, err := db.Count(&User{})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("Total count: %d\n", count)
+}
+
+func updateExamples(db *nutsorm.Node) {
+	// ── Full update ───────────────────────────────────────────────────────
+	var user User
+	db.FindByID(1, &user)
+
+	user.Name = "Alice Smith"
+	user.Age = 31
+	err := db.Update(user)
+	if err != nil {
+		log.Fatal(err)
+	}
+	// Update auto-handles index changes (e.g., if Email changes)
+
+	// ── Partial update (only specified fields) ───────────────────────────
+	user.Name = "Alice W."
+	user.Age = 32
+	err = db.UpdateFields(&user, "Name", "Age") // only updates Name and Age
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// ── Batch update ─────────────────────────────────────────────────────
+	var users []User
+	db.All(&users)
+	for _, u := range users {
+		u.IsActive = true
+	}
+	_ = db.UpdateAll(users)
+}
+
+func deleteExamples(db *nutsorm.Node) {
+	// ── Delete by pointer ────────────────────────────────────────────────
+	var user User
+	db.FindByID(1, &user)
+	err := db.Delete(&user)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// ── Delete by ID ─────────────────────────────────────────────────────
+	err = db.DeleteByID(&User{}, 2)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// ── Delete by IDs (batch) ────────────────────────────────────────────
+	_ = db.DeleteByIDs(&User{}, []int{3, 4, 5})
+
+	// ── Soft delete (requires FullModel) ─────────────────────────────────
+	var article Article
+	db.FindByID(1, &article)
+	_ = db.SoftDelete(&article)              // set DeletedAt = now
+	_ = db.SoftDeleteByID(&Article{}, 2)     // by ID
+	_ = db.Restore(&article)                 // clear DeletedAt
+	_ = db.RestoreByID(&Article{}, 2)        // by ID
+	_ = db.ForceDelete(&article)             // physical delete
+}
+
+func queryExamples(db *nutsorm.Node) {
+	// ── Generic query with type safety ────────────────────────────────────
+	users, err := nutsorm.Query[User](db).
+		Eq("IsActive", true).
+		Gt("Age", 25).
+		Limit(10).
+		Find()
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("Active users over 25: %d\n", len(users))
+
+	// ── First ────────────────────────────────────────────────────────────
+	user, err := nutsorm.Query[User](db).
+		Eq("Email", "alice@example.com").
+		First()
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("First: %s\n", user.Name)
+
+	// ── Count ────────────────────────────────────────────────────────────
+	count, err := nutsorm.Query[User](db).
+		Eq("IsActive", true).
+		Count()
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("Active users: %d\n", count)
+
+	// ── Delete by query ─────────────────────────────────────────────────
+	deleted, err := nutsorm.Query[User](db).
+		Eq("IsActive", false).
+		Delete()
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("Deleted %d inactive users\n", deleted)
+
+	// ── FirstOrCreate ────────────────────────────────────────────────────
+	user, created, err := nutsorm.Query[User](db).
+		Eq("Email", "new@example.com").
+		FirstOrCreate(&User{Email: "new@example.com", Name: "New User"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("User: %s (created=%v)\n", user.Name, created)
+
+	// ── UpdateOrCreate ───────────────────────────────────────────────────
+	user, created, err = nutsorm.Query[User](db).
+		Eq("Email", "existing@example.com").
+		UpdateOrCreate(
+			&User{Email: "existing@example.com", Name: "Existing"},
+			func(existing *User) {
+				existing.Age++ // increment age on existing
+			},
+		)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("User: %s (created=%v)\n", user.Name, created)
+}

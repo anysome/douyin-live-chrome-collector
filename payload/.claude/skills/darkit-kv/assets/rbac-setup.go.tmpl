@@ -1,0 +1,253 @@
+// rbac-setup.go.tmpl — RBAC manager setup with user/role/permission CRUD
+// Use this template when setting up a complete RBAC (Role-Based Access Control) system
+// on EdgeOne KV, including user management, role management, and permission assignment.
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"time"
+
+	kv "cnb.cool/svn/kv"
+	"cnb.cool/svn/kv/rbac"
+)
+
+func main() {
+	basicRBACSetup()
+	userManagement()
+	roleManagement()
+	permissionManagement()
+	authorizationChecks()
+	decisionCache()
+}
+
+// basicRBACSetup demonstrates creating an RBAC manager and initializing roles.
+func basicRBACSetup() {
+	ctx := context.Background()
+
+	// CUSTOMIZE: replace with your real KV client
+	client := createKVClient()
+
+	// Create RBAC manager with options
+	mgr, err := rbac.New(client,
+		rbac.WithNamespace("rbac"),          // KV namespace for RBAC data
+		rbac.WithAppPrefix("myapp"),         // key prefix for multi-app isolation
+		rbac.WithListPageSize(200),          // page size for KV list operations
+		rbac.WithDecisionCacheTTL(5*time.Second), // cache permission checks
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+
+	// ── Create roles ──────────────────────────────────────────────────────
+	adminRole := rbac.Role{
+		ID:          "role_admin",
+		Name:        "Administrator",
+		Description: "Full system access",
+	}
+	_ = mgr.CreateRole(ctx, adminRole)
+
+	editorRole := rbac.Role{
+		ID:          "role_editor",
+		Name:        "Editor",
+		Description: "Can edit content",
+	}
+	_ = mgr.CreateRole(ctx, editorRole)
+
+	viewerRole := rbac.Role{
+		ID:          "role_viewer",
+		Name:        "Viewer",
+		Description: "Read-only access",
+	}
+	_ = mgr.CreateRole(ctx, viewerRole)
+
+	// ── Grant permissions to roles ────────────────────────────────────────
+	// Admin gets all permissions
+	for _, perm := range []string{
+		"article.read", "article.write", "article.delete",
+		"user.read", "user.write", "user.delete",
+		"settings.read", "settings.write",
+	} {
+		_ = mgr.GrantPermission(ctx, "role_admin", perm)
+	}
+
+	// Editor gets content permissions
+	for _, perm := range []string{"article.read", "article.write", "user.read"} {
+		_ = mgr.GrantPermission(ctx, "role_editor", perm)
+	}
+
+	// Viewer gets read-only
+	_ = mgr.GrantPermission(ctx, "role_viewer", "article.read")
+	_ = mgr.GrantPermission(ctx, "role_viewer", "user.read")
+
+	// ── Create users ──────────────────────────────────────────────────────
+	adminUser := rbac.User{
+		ID:   "user_001",
+		Name: "Alice Admin",
+		Attributes: map[string]string{
+			"email": "alice@example.com",
+			"dept":  "engineering",
+		},
+	}
+	_ = mgr.CreateUser(ctx, adminUser)
+
+	editorUser := rbac.User{
+		ID:   "user_002",
+		Name: "Bob Editor",
+		Attributes: map[string]string{
+			"email": "bob@example.com",
+			"dept":  "content",
+		},
+	}
+	_ = mgr.CreateUser(ctx, editorUser)
+
+	// ── Assign roles to users ─────────────────────────────────────────────
+	_ = mgr.AssignRole(ctx, "user_001", "role_admin")
+	_ = mgr.AssignRole(ctx, "user_002", "role_editor")
+
+	fmt.Println("RBAC system initialized")
+}
+
+// userManagement demonstrates user CRUD operations.
+func userManagement() {
+	ctx := context.Background()
+	mgr := createManager()
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	// ── Create user ───────────────────────────────────────────────────────
+	newUser := rbac.User{
+		ID:   "user_003",
+		Name: "Charlie Viewer",
+		Attributes: map[string]string{
+			"email": "charlie@example.com",
+		},
+	}
+	_ = mgr.CreateUser(ctx, newUser)
+
+	// ── Get user ──────────────────────────────────────────────────────────
+	user, found, err := mgr.GetUser(ctx, "user_003")
+	if err != nil {
+		log.Fatal(err)
+	}
+	if found {
+		fmt.Printf("User: %s (%s)\n", user.Name, user.ID)
+	}
+
+	// ── Get roles for user ────────────────────────────────────────────────
+	roles, _ := mgr.GetRolesForUser(ctx, "user_001")
+	fmt.Printf("User roles: %v\n", roles)
+
+	// ── Delete user (cascades: removes all user-role relationships) ───────
+	_ = mgr.DeleteUser(ctx, "user_003")
+}
+
+// roleManagement demonstrates role CRUD operations.
+func roleManagement() {
+	ctx := context.Background()
+	mgr := createManager()
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	// ── Get role ──────────────────────────────────────────────────────────
+	role, found, _ := mgr.GetRole(ctx, "role_admin")
+	if found {
+		fmt.Printf("Role: %s — %s\n", role.Name, role.Description)
+	}
+
+	// ── Get permissions for role ──────────────────────────────────────────
+	perms, _ := mgr.GetPermissionsForRole(ctx, "role_admin")
+	fmt.Printf("Admin permissions: %v\n", perms)
+
+	// ── Get users for role ────────────────────────────────────────────────
+	users, _ := mgr.GetUsersForRole(ctx, "role_admin")
+	fmt.Printf("Admin users: %v\n", users)
+
+	// ── Delete role (cascades: removes all role-permission + user-role) ───
+	_ = mgr.DeleteRole(ctx, "role_viewer")
+}
+
+// permissionManagement demonstrates permission assignment and revocation.
+func permissionManagement() {
+	ctx := context.Background()
+	mgr := createManager()
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	// ── Check if role has permission ──────────────────────────────────────
+	has, _ := mgr.RoleHasPermission(ctx, "role_editor", "article.write")
+	fmt.Printf("Editor can write articles: %v\n", has)
+
+	// ── Grant new permission ──────────────────────────────────────────────
+	_ = mgr.GrantPermission(ctx, "role_editor", "article.delete")
+
+	// ── Revoke permission ─────────────────────────────────────────────────
+	_ = mgr.RevokePermission(ctx, "role_editor", "article.delete")
+
+	// ── Assign/Revoke role for user ───────────────────────────────────────
+	_ = mgr.AssignRole(ctx, "user_002", "role_viewer")
+	_ = mgr.RevokeRole(ctx, "user_002", "role_viewer")
+
+	// ── Check if user has role ────────────────────────────────────────────
+	hasRole, _ := mgr.HasRole(ctx, "user_001", "role_admin")
+	fmt.Printf("User is admin: %v\n", hasRole)
+}
+
+// authorizationChecks demonstrates the CheckPermission method with wildcard support.
+func authorizationChecks() {
+	ctx := context.Background()
+	mgr := createManager()
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	// ── Check permission (with wildcard fallback) ─────────────────────────
+	// If "article.read" is not directly granted, it checks "article.*"
+	// If "article.*" is not found, it checks "*"
+	canRead, _ := mgr.CheckPermission(ctx, "user_001", "article.read")
+	fmt.Printf("Can read articles: %v\n", canRead)
+
+	canDelete, _ := mgr.CheckPermission(ctx, "user_002", "article.delete")
+	fmt.Printf("Bob can delete articles: %v\n", canDelete)
+
+	canSettings, _ := mgr.CheckPermission(ctx, "user_002", "settings.read")
+	fmt.Printf("Bob can read settings: %v\n", canSettings)
+}
+
+// decisionCache demonstrates using the in-process decision cache for performance.
+func decisionCache() {
+	// Enable decision cache — caches CheckPermission results in memory
+	// This dramatically reduces KV round-trips for high-frequency auth checks
+	mgr, _ := rbac.New(createKVClient(),
+		rbac.WithDecisionCacheTTL(5*time.Second),
+	)
+
+	// The cache is per-Manager instance
+	// Multiple concurrent goroutines safely share the same Manager
+	// Cache invalidation happens automatically when:
+	// - GrantPermission/RevokePermission is called
+	// - AssignRole/RevokeRole is called
+	// - The TTL expires
+
+	_ = mgr
+}
+
+// ── Helper functions ─────────────────────────────────────────────────────
+
+func createManager() *rbac.Manager {
+	client := createKVClient()
+	mgr, _ := rbac.New(client,
+		rbac.WithNamespace("rbac"),
+		rbac.WithAppPrefix("myapp"),
+	)
+	return mgr
+}
+
+// CUSTOMIZE: replace with kv.OpenGlobalClient(ctx, token, opts...)
+func createKVClient() *kv.Client {
+	return nil
+}

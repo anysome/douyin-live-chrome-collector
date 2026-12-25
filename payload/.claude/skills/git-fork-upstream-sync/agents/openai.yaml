@@ -1,0 +1,7 @@
+interface:
+  display_name: "Fork Upstream Sync"
+  short_description: "Fork 上游同步与本地二开保留 skill"
+  default_prompt: "Use $git-fork-upstream-sync to sync upstream changes into a fork while preserving local customizations. Default to a sync branch plus merge workflow, auto-check remotes and branch candidates first, keep upstream-only improvements, preserve local-only secondary development, and use directory overlay sync when only selected paths should be synchronized."
+
+policy:
+  allow_implicit_invocation: true

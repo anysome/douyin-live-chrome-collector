@@ -1,0 +1,37 @@
+// 模板：共享订阅（一组消费者负载均衡消费同一 topic）
+// 注意：SubscribeShared 参数顺序是 (group, topic, handler, qos)，handler 在 qos 前，且返回 error。
+package main
+
+import (
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/darkit/mqttx"
+)
+
+func main() {
+	m := mqttx.NewSessionManager()
+	defer m.Close()
+
+	opts, _ := mqttx.QuickConnect("worker", "tcp://broker.example.com:1883").AutoReconnect().Build()
+	if err := m.AddSession(opts); err != nil {
+		log.Fatal(err)
+	}
+	_ = m.WaitForAllSessions(30 * time.Second)
+
+	sess, _ := m.Session("worker")
+	// 参数顺序：group, topic, handler, qos
+	if err := sess.SubscribeShared("order-pool", "orders/+", func(topic string, payload []byte) {
+		log.Printf("处理订单 %s: %s", topic, string(payload))
+	}, 1); err != nil {
+		// 失败通常表示 broker 不支持 $share 或当前会话未连接
+		log.Fatal(err)
+	}
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	<-sig
+}

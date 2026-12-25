@@ -1,0 +1,179 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"cnb.cool/svn/stream"
+)
+
+// ---------------------------------------------------------------------------
+// OneCallAPI usage template with startup readiness check and session lifecycle
+// OneCallAPI is the recommended entry point for most use cases.
+// Customize: adjust URI, preset, constraints, hardware hints.
+// ---------------------------------------------------------------------------
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// ---------------------------------------------------------------------------
+	// 1. Create Manager and OneCallAPI
+	// ---------------------------------------------------------------------------
+	engine := newMyEngine() // customize: your engine (or nil for source-only runtime)
+	source := newMySource() // customize: your source (or nil for engine-only runtime)
+
+	manager := stream.NewManager(engine, source, nil)
+	defer manager.Close()
+
+	// Governance
+	manager.SetAuthorizer(stream.NewRuleAuthorizer())
+	manager.SetMaxSessions(1024)
+
+	api := stream.NewOneCallAPI(manager, stream.OneCallConfig{})
+	defer api.Close()
+
+	// ---------------------------------------------------------------------------
+	// 2. Startup Readiness Check (ALWAYS do this before StartSession)
+	// ---------------------------------------------------------------------------
+	readiness := api.CheckStartupReadiness(stream.OneCallRequest{
+		ID:         "cam-01",
+		URI:        "rtsp://192.168.1.100/stream",
+		SourceType: stream.SourceTypeRTSP,
+	})
+	if !readiness.Ready {
+		for _, check := range readiness.Checks {
+			if check.Status == stream.StartupCheckFailed {
+				log.Fatalf("readiness check failed: %s — %s", check.Name, check.Message)
+			} else if check.Status == stream.StartupCheckWarning {
+				log.Printf("readiness warning: %s — %s", check.Name, check.Message)
+			}
+		}
+	}
+	log.Println("startup readiness: OK")
+
+	// ---------------------------------------------------------------------------
+	// 3. Start Session (one-call: probe → select → merge → create)
+	// ---------------------------------------------------------------------------
+	result := api.StartSession(stream.OneCallRequest{
+		ID:         "cam-01",
+		URI:        "rtsp://192.168.1.100/stream",
+		SourceType: stream.SourceTypeRTSP,
+		Preset:     stream.PresetStorageArchiveH265Compact,
+		Constraints: stream.ProfileConstraint{
+			StorageMode: "archive",
+			LatencyMode: "normal",
+		},
+		Hardware: stream.HardwareHint{
+			Strategy: stream.HardwareStrategyAuto,
+			Vendor:   "", // auto-detect
+		},
+		Overrides: map[string]any{
+			"pipeline.transcode.bitrate": 2000,
+		},
+	})
+
+	if result.Error != nil {
+		log.Fatalf("start session failed at stage %s/%s: %v (next: %s)",
+			result.ErrorStage, result.ErrorReason, result.Error, result.NextAction)
+	}
+
+	log.Printf("session started successfully")
+	log.Printf("  profile: %s", result.SelectedProfile)
+	log.Printf("  preset:  %s", result.SelectedPreset)
+	log.Printf("  fallback: %s", result.FallbackStage)
+	for _, rationale := range result.SelectionRationale {
+		log.Printf("  rationale: %s", rationale)
+	}
+
+	// Inspect merge explanation (which config layer set each key)
+	for key, source := range result.MergeExplanation {
+		log.Printf("  config[%s] = %s", key, source)
+	}
+
+	// Inspect capability snapshot
+	cap := result.CapabilitySnapshot
+	log.Printf("  build mode: %s, confidence: %s", cap.BuildMode, cap.Confidence)
+
+	// ---------------------------------------------------------------------------
+	// 4. Run Diagnostics
+	// ---------------------------------------------------------------------------
+	diag := api.DiagnoseHardware(ctx, stream.HardwareHint{
+		Strategy: stream.HardwareStrategyAuto,
+	}, stream.ProfileConstraint{})
+	log.Printf("hardware diag: build=%s confidence=%s",
+		diag.Snapshot.BuildMode, diag.Snapshot.Confidence)
+
+	// ---------------------------------------------------------------------------
+	// 5. Monitor Session
+	// ---------------------------------------------------------------------------
+	ticker := time.NewTicker(10 * time.Second)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			// Stop session
+			api.StopSession("cam-01")
+			log.Println("session stopped, exiting")
+			return
+		case <-ticker.C:
+			if sess, ok := manager.GetSession("cam-01"); ok {
+				healthState, _ := sess.HealthSnapshot()
+				log.Printf("cam-01: score=%.1f connectivity=%s",
+					healthState.Score, healthState.Connectivity)
+			}
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Optional: Rebuild session with new configuration
+// ---------------------------------------------------------------------------
+func rebuildExample(api *stream.OneCallAPI, ctx context.Context) {
+	// Rebuild changes the URI and preserves the session ID
+	result := api.RebuildSession(ctx, stream.OneCallRequest{
+		ID:         "cam-01",
+		URI:        "rtsp://192.168.1.101/stream", // new source
+		SourceType: stream.SourceTypeRTSP,
+	})
+	if result.Error != nil {
+		log.Printf("rebuild failed: %v (next: %s)", result.Error, result.NextAction)
+		return
+	}
+	log.Printf("rebuild success: profile=%s preset=%s", result.SelectedProfile, result.SelectedPreset)
+}
+
+// ---------------------------------------------------------------------------
+// Custom component injection (advanced)
+// ---------------------------------------------------------------------------
+func customizeAPI(api *stream.OneCallAPI) {
+	// Override default prober
+	// api.SetProber(customProber)
+
+	// Override default profile selector
+	// api.SetSelector(customSelector)
+
+	// Override default config merger
+	// api.SetMerger(customMerger)
+
+	// Override hardware probe
+	// api.SetHardwareProbe(customProbe)
+
+	// Change default preset
+	api.SetDefaultPreset(stream.PresetTranscodeStandardH264AAC)
+}
+
+// ---------------------------------------------------------------------------
+// Stub implementations
+// ---------------------------------------------------------------------------
+type myEngine struct{}
+func newMyEngine() *myEngine { return &myEngine{} }
+
+type mySource struct{}
+func newMySource() *mySource { return &mySource{} }

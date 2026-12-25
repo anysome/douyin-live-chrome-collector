@@ -1,0 +1,33 @@
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/darkit/machineid"
+)
+
+func main() {
+	appID := "com.example.service"
+
+	protectedID, err := machineid.ProtectedID(appID)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	info, err := machineid.GetInfo(appID)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	fmt.Printf("protected_id=%s\n", protectedID)
+	fmt.Printf("machine_id=%s\n", info.MachineID)
+	fmt.Printf("is_container=%t\n", info.IsContainer)
+
+	if info.MACAddress != "" {
+		fmt.Printf("mac_address=%s\n", info.MACAddress)
+	}
+	if info.ContainerID != "" {
+		fmt.Printf("container_id=%s\n", info.ContainerID)
+	}
+}

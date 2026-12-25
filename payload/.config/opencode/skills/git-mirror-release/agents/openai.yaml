@@ -1,0 +1,8 @@
+interface:
+  display_name: "Mirror Release"
+  short_description: "Mirror a source repo through a temp clone, clean docs, tag, and push"
+  default_prompt: "Use $git-mirror-release to clone a target GitHub repo into a
+    temporary workspace, mirror the current repository into it, remove process
+    docs while preserving technical and skill docs, repair links, analyze the
+    previous tag, choose the next version, write a Chinese release summary, then
+    commit, tag, and push."

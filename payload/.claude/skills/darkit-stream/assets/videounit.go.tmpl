@@ -1,0 +1,128 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"cnb.cool/svn/stream"
+)
+
+// ---------------------------------------------------------------------------
+// VideoUnit facade template for H.264→RTMP pipeline
+// VideoUnit provides a simplified API for the common H.264→RTMP/RTSP(push) case.
+// Requires -tags gogst build tag for media processing.
+// Customize: adjust encode/output types, URI, dimensions, latency.
+// ---------------------------------------------------------------------------
+
+func main() {
+	ctx := context.Background()
+
+	// ---------------------------------------------------------------------------
+	// 1. Validate the request (works in both build modes)
+	// ---------------------------------------------------------------------------
+	req := stream.VideoUnitRequest{
+		EncodeType: stream.VideoUnitEncodeH264,
+		OutputType: stream.VideoUnitOutputRTMP,
+		OutputURI:  "rtmp://media/live/stream",
+		RTSPURL:    "rtsp://192.168.1.100/stream",
+		TaskID:     "task-1",
+		WithAudio:  stream.VideoUnitAudioVideoOnly,
+		Width:      1280,
+		Height:     720,
+		FPS:        25,
+		LatencyMS:  200,
+	}
+
+	result := stream.ValidateVideoUnitRequest(ctx, req)
+	if !result.Accepted {
+		log.Fatalf("validation failed: code=%s message=%s", result.ErrorCode, result.ErrorMessage)
+	}
+	log.Printf("validation: accepted=%v", result.Accepted)
+
+	// ---------------------------------------------------------------------------
+	// 2. Start VideoUnit (requires -tags gogst)
+	// ---------------------------------------------------------------------------
+	unit, result, err := stream.StartVideoUnit(ctx, req)
+	if err != nil {
+		log.Fatalf("start video unit: %v", err)
+	}
+	defer unit.Stop()
+
+	if !result.Accepted {
+		log.Fatalf("video unit rejected: code=%s message=%s", result.ErrorCode, result.ErrorMessage)
+	}
+	log.Printf("video unit started: task=%s", req.TaskID)
+
+	// ---------------------------------------------------------------------------
+	// 3. Monitor (in a real application, run in background)
+	// ---------------------------------------------------------------------------
+	// The VideoUnit runs the full H.264 decode → transcode → RTMP push pipeline.
+	// It auto-reconnects per the ReconnectPolicy if configured.
+
+	log.Println("VideoUnit is running. Press Ctrl+C to stop.")
+	// In production, use signal handling:
+	// <-signalChannel
+	// unit.Stop()
+
+	// ---------------------------------------------------------------------------
+	// 4. Alternative: Create Source/Sink factories
+	// ---------------------------------------------------------------------------
+	// VideoUnit capabilities can be wrapped as source/sink factories for use
+	// with the full Manager API.
+
+	// Create a VideoUnit source (for reading RTSP → H.264 frames)
+	vuSource := stream.NewVideoUnitSource(stream.VideoUnitRequest{
+		EncodeType: stream.VideoUnitEncodeH264,
+		RTSPURL:    "rtsp://192.168.1.100/stream",
+		TaskID:     "src-task",
+		Width:      1920,
+		Height:     1080,
+		FPS:        30,
+	})
+	_ = vuSource // pass to NewManager as source
+
+	// Create a VideoUnit sink (for H.264 → RTMP push)
+	vuSink := stream.NewVideoUnitSink(stream.VideoUnitRequest{
+		EncodeType: stream.VideoUnitEncodeH264,
+		OutputType: stream.VideoUnitOutputRTMP,
+		OutputURI:  "rtmp://media/live/stream",
+		TaskID:     "sink-task",
+		Width:      1280,
+		Height:     720,
+	})
+	_ = vuSink // pass to NewManager as sink
+}
+
+// ---------------------------------------------------------------------------
+// Build modes
+// ---------------------------------------------------------------------------
+//
+// Default build (pure Go, no CGO):
+//   go build ./cmd/myapp
+//   - ValidateVideoUnitRequest: works
+//   - StartVideoUnit: returns error (no engine)
+//
+// Full media processing build:
+//   go build -tags gogst ./cmd/myapp
+//   - Requires GStreamer 1.28.1+ development libraries
+//   - All VideoUnit operations work
+//
+// ---------------------------------------------------------------------------
+// Encode and Output types reference:
+//
+// EncodeType:
+//   stream.VideoUnitEncodeH264  — H.264 encoding
+//   stream.VideoUnitEncodeH265  — H.265/HEVC encoding (capability-gated)
+//
+// OutputType:
+//   stream.VideoUnitOutputRTMP      — Push to RTMP server
+//   stream.VideoUnitOutputRTSPPush  — Push to RTSP server
+//
+// Audio mode:
+//   stream.VideoUnitAudioVideoOnly  — Include audio and video
+//   stream.VideoUnitAudioNone       — Video only (no audio)
+//
+// Runtime topology boundary:
+//   VideoUnit supports H.264→RTMP/RTSP(push) only.
+//   H.265 encoding is capability-gated and may not work on all systems.

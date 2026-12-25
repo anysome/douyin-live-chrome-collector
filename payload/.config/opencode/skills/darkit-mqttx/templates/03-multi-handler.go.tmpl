@@ -1,0 +1,43 @@
+// 模板：同 topic 多 handler + 按 ID 精确解绑（引用计数，互不影响）
+package main
+
+import (
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/darkit/mqttx"
+)
+
+func main() {
+	m := mqttx.NewSessionManager()
+	defer m.Close()
+
+	opts, _ := mqttx.QuickConnect("demo", "tcp://broker.example.com:1883").AutoReconnect().Build()
+	_ = m.AddSession(opts)
+	_ = m.WaitForAllSessions(30 * time.Second)
+
+	sess, _ := m.Session("demo")
+
+	// 同一 topic 注册两个独立消费者，各自拿到独立 subID
+	idA, _ := sess.SubscribeWithID("sensors/temp", func(topic string, payload []byte) {
+		log.Printf("[A] %s: %s", topic, string(payload))
+	}, 1)
+	idB, _ := sess.SubscribeWithID("sensors/temp", func(topic string, payload []byte) {
+		log.Printf("[B] %s: %s", topic, string(payload))
+	}, 1)
+
+	go func() {
+		time.Sleep(10 * time.Second)
+		// 仅移除 A：broker 订阅在最后一个 handler 移除时才真正取消
+		_ = sess.UnsubscribeByID("sensors/temp", idA)
+		log.Println("已移除 A，B 仍正常工作；重复 UnsubscribeByID(idA) 是 no-op，不会误伤 B")
+		_ = idB
+	}()
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	<-sig
+}

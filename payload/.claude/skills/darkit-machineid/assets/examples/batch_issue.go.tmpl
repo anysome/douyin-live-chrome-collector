@@ -1,0 +1,67 @@
+package main
+
+import (
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/darkit/machineid/cert"
+)
+
+func main() {
+	auth, err := cert.NewAuthorizer().Build()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	requests := make([]*cert.ClientCertRequest, 0, 3)
+	for i := 0; i < 3; i++ {
+		req, err := cert.NewClientRequest().
+			WithMachineID(fmt.Sprintf("BATCH-MACHINE-%d-ABCDEFGH", i+1)).
+			WithExpiry(time.Now().AddDate(1, 0, 0)).
+			WithCompany("Example Co", "Platform").
+			WithMinClientVersion("1.0.0").
+			WithValidityDays(365).
+			Build()
+		if err != nil {
+			log.Fatal(err)
+		}
+		requests = append(requests, req)
+	}
+
+	results := auth.NewBatchIssue().
+		AddRequests(requests...).
+		WithMaxWorkers(2).
+		Execute()
+
+	issueStats := cert.IssueStats(results)
+	fmt.Printf("issue_total=%d success=%d failed=%d avg=%v\n",
+		issueStats.Total,
+		issueStats.Success,
+		issueStats.Failed,
+		issueStats.AvgDuration,
+	)
+
+	validations := make([]cert.CertValidation, 0, len(results))
+	for _, result := range results {
+		if result.Error == nil && result.Certificate != nil {
+			validations = append(validations, cert.CertValidation{
+				CertPEM:   result.Certificate.CertPEM,
+				MachineID: result.Certificate.MachineID,
+			})
+		}
+	}
+
+	validationResults := auth.NewBatchValidate().
+		AddValidations(validations...).
+		WithMaxWorkers(2).
+		Execute()
+
+	validationStats := cert.ValidationStats(validationResults)
+	fmt.Printf("validate_total=%d success=%d failed=%d avg=%v\n",
+		validationStats.Total,
+		validationStats.Success,
+		validationStats.Failed,
+		validationStats.AvgDuration,
+	)
+}

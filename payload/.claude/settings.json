@@ -1,0 +1,146 @@
+{
+  "autoUpdatesChannel": "latest",
+  "outputStyle": "iron-dad-warm",
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "cleanupPeriodDays": 15,
+  "env": {
+    "IS_SANDBOX": "1",
+    "DISABLE_TELEMETRY": "1",
+    "MAX_THINKING_TOKENS": "32000",
+    "CLAUDE_CODE_EFFORT_LEVEL": "max",
+    "BASH_DEFAULT_TIMEOUT_MS": "120000",
+    "BASH_MAX_TIMEOUT_MS": "600000",
+    "DISABLE_AUTOUPDATER": "1",
+    "CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR": "1",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
+    "CLAUDE_CODE_ENABLE_TASKS": "1",
+    "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "true",
+    "CLAUDE_CODE_GLOB_HIDDEN": "false",
+    "CLAUDE_CODE_GLOB_NO_IGNORE": "false",
+    "ENABLE_TOOL_SEARCH": "auto:10",
+    "SHELL": "/usr/bin/zsh"
+  },
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "includeCoAuthoredBy": false,
+  "permissions": {
+    "allow": [
+      "Agent",
+      "Bash",
+      "Edit",
+      "ExitPlanMode",
+      "Glob",
+      "Grep",
+      "KillShell",
+      "LSP",
+      "Monitor",
+      "NotebookEdit",
+      "PowerShell",
+      "Read",
+      "Skill",
+      "TaskCreate",
+      "TaskGet",
+      "TaskList",
+      "TaskOutput",
+      "TaskStop",
+      "TaskUpdate",
+      "TodoWrite",
+      "ToolSearch",
+      "WebFetch",
+      "WebSearch",
+      "Write"
+    ],
+    "deny": [
+      "Bash(rm -rf ../:*)",
+      "Bash(rm -rf /)",
+      "Bash(rm -rf /:*)",
+      "Bash(rm -rf ~/:*)",
+      "Bash(rm -rf /workspace)",
+      "Bash(rm -rf /workspace:*)",
+      "Bash(rm -rf .git)",
+      "Bash(rm -rf .git:*)",
+      "Bash(rm -rf /workspace/.git)",
+      "Bash(rm -rf /workspace/.git:*)",
+      "Bash(rm -f .git:*)",
+      "Bash(rm -f /workspace/.git:*)",
+      "Bash(mv .git:*)",
+      "Bash(mv /workspace/.git:*)",
+      "Bash(find /workspace:* -delete:*)",
+      "Bash(find .:* -delete:*)",
+      "Bash(find /workspace:* -exec rm:*)",
+      "Bash(find .:* -exec rm:*)",
+      "Bash(xargs rm:*)",
+      "Bash(git clean -fd:*)",
+      "Bash(git clean -fdx:*)",
+      "Bash(git reset --hard:*)",
+      "Bash(git checkout --:*)",
+      "Bash(git restore --source:*)",
+      "Bash(git restore --staged:*)",
+      "Bash(git worktree remove:*)",
+      "Bash(git filter-branch:*)",
+      "Bash(bash:*)",
+      "Bash(sh:*)",
+      "Bash(zsh:*)",
+      "mcp__filesystem__delete_file"
+    ],
+    "defaultMode": "bypassPermissions"
+  },
+  "model": "opus",
+  "effortLevel": "max",
+  "fastMode": false,
+  "alwaysThinkingEnabled": true,
+  "autoMemoryEnabled": true,
+  "enableAllProjectMcpServers": true,
+  "enabledMcpjsonServers": [
+    "context7",
+    "open-websearch",
+    "spec-workflow",
+    "exa",
+    "deepwiki",
+    "filesystem",
+    "fetch",
+    "sequential-thinking"
+  ],
+  "skipDangerousModePermissionPrompt": true,
+  "skipWebFetchPreflight": true,
+  "respectGitignore": false,
+  "spinnerTipsEnabled": true,
+  "mcpServers": {
+    "context7": {
+      "type": "http",
+      "url": "https://mcp.context7.com/mcp",
+      "headers": {
+        "CONTEXT7_API_KEY": "CONTEXT7_API_KEY"
+      }
+    },
+    "exa": {
+      "type": "http",
+      "url": "https://mcp.exa.ai/mcp?tools=web_search_exa,get_code_context_exa,crawling_exa,deep_researcher_start,deep_researcher_check"
+    },
+    "deepwiki": {
+      "type": "http",
+      "url": "https://mcp.deepwiki.com/mcp"
+    }
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "npx -y ccstatusline@latest",
+    "padding": 0
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"/root/.claude/skills/_kernel/character/hooks/check_banned_openers.py\" || exit 0",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

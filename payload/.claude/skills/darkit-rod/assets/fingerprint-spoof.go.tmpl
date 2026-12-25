@@ -1,0 +1,177 @@
+// fingerprint-spoof.go.tmpl
+// Fingerprint spoofing template for stealth browsing.
+// Demonstrates how to create a realistic browser fingerprint to avoid detection
+// by bot-detection systems (Cloudflare, Datadome, etc.).
+//
+// Customize: fingerprint values to match your target device profile.
+
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/go-rod/rod"
+)
+
+func main() {
+	browser := rod.New().MustConnect()
+	defer browser.MustClose()
+
+	// =========================================================================
+	// Basic Fingerprint Spoofing
+	// =========================================================================
+
+	// Simple fingerprint override — override only what you need
+	webdriver := false
+	page := browser.MustPage("about:blank")
+
+	page.MustWithFingerprint(&rod.Fingerprint{
+		Navigator: &rod.NavigatorFingerprint{
+			UserAgent: rod.Ptr("Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
+				"AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"),
+			WebDriver: &webdriver, // Hide navigator.webdriver
+		},
+		Screen: &rod.ScreenFingerprint{
+			Width:  rod.Ptr(1920),
+			Height: rod.Ptr(1080),
+		},
+	}, func() {
+		page.MustNavigate("https://example.com")
+	})
+
+	// =========================================================================
+	// Comprehensive Fingerprint — Full Stealth Profile
+	// =========================================================================
+
+	// For maximum stealth, override all fingerprint fields.
+	// Values should be realistic and consistent with each other.
+	// See references/fingerprint-detail.md for detailed field documentation.
+
+	fullFingerprint := &rod.Fingerprint{
+		// --- Navigator ---
+		Navigator: &rod.NavigatorFingerprint{
+			UserAgent: rod.Ptr("Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
+				"AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"),
+			WebDriver: rod.Ptr(false),
+			// Language and platform are automatically set based on UserAgent,
+			// but you can override them:
+			// Language:   rod.Ptr("en-US,en;q=0.9"),
+			// Platform:   rod.Ptr("Win32"),
+			// Languages:  rod.Ptr("en-US,en"),
+			// MaxTouchPoints: rod.Ptr(0),
+		},
+
+		// --- Screen ---
+		Screen: &rod.ScreenFingerprint{
+			Width:       rod.Ptr(1920),
+			Height:      rod.Ptr(1080),
+			AvailWidth:  rod.Ptr(1920),
+			AvailHeight: rod.Ptr(1040), // 1080 - taskbar height
+			ColorDepth:  rod.Ptr(24),
+			PixelDepth:  rod.Ptr(24),
+			// DevicePixelRatio: rod.Ptr(1.0),
+		},
+
+		// --- WebGL ---
+		// These should match a real GPU. Use values from a real browser
+		// by running: browser.MustEval(`() => ({
+		//   vendor: document.createElement('canvas').getContext('webgl').
+		//     getParameter(webgl_debug_renderer_info.UNMASKED_VENDOR_WEBGL),
+		//   renderer: document.createElement('canvas').getContext('webgl').
+		//     getParameter(webgl_debug_renderer_info.UNMASKED_RENDERER_WEBGL)
+		// })`)
+		WebGL: &rod.WebGLFingerprint{
+			Vendor:   rod.Ptr("Google Inc. (NVIDIA)"),
+			Renderer: rod.Ptr("ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)"),
+		},
+
+		// --- WebRTC ---
+		// Options: "default" (leak real IP), "disable" (disable WebRTC),
+		// or "disable_public" (only disable public IP)
+		WebRTC: &rod.WebRTCFingerprint{
+			Mode:      rod.Ptr("disable"),
+			PublicIP:  rod.Ptr("203.0.113.42"),   // Only used if mode != "disable"
+			LocalIP:   rod.Ptr("192.168.1.100"),   // Only used if mode != "disable"
+		},
+
+		// --- Canvas ---
+		// Adds deterministic noise to canvas fingerprint to make it unique
+		// but consistent across sessions.
+		Canvas: &rod.CanvasFingerprint{
+			Seed: rod.Ptr(int64(42)), // Fixed seed = consistent fingerprint
+			// Noise adds random variation (in pixels)
+			// Noise: rod.Ptr(2),
+		},
+
+		// --- Timing ---
+		// Spoofs performance.now() resolution to avoid timing-based detection
+		Timing: &rod.TimingFingerprint{
+			Precision: rod.Ptr(100.0), // Reduced precision (microseconds)
+		},
+
+		// --- Intl (Internationalization) ---
+		// Spoof timezone and locale to match the UserAgent
+		Intl: &rod.IntlFingerprint{
+			TimeZone:     rod.Ptr("America/New_York"),
+			TimeZoneName: rod.Ptr("Eastern Daylight Time"),
+			// Locale and NumberingSystem can also be set
+			// Locale: rod.Ptr("en-US"),
+			// NumberingSystem: rod.Ptr("latn"),
+		},
+	}
+
+	// Use the comprehensive fingerprint
+	page2 := browser.MustPage("about:blank")
+	page2.MustWithFingerprint(fullFingerprint, func() {
+		page2.MustNavigate("https://example.com")
+	})
+
+	// =========================================================================
+	// Verify Fingerprint
+	// =========================================================================
+
+	// Check if fingerprint is being applied correctly
+	fmt.Println("--- Fingerprint Verification ---")
+
+	// Check User-Agent
+	ua := page2.MustEval(`() => navigator.userAgent`).String()
+	fmt.Println("User-Agent:", ua)
+
+	// Check webdriver
+	wd := page2.MustEval(`() => navigator.webdriver`).String()
+	fmt.Println("WebDriver:", wd)
+
+	// Check screen resolution
+	screen := page2.MustEval(`() => ({w: screen.width, h: screen.height, d: screen.colorDepth})`)
+	fmt.Println("Screen:", screen)
+
+	// Check WebGL
+	webglInfo := page2.MustEval(`() => {
+		var c = document.createElement('canvas');
+		var gl = c.getContext('webgl');
+		var ext = gl.getExtension('WEBGL_debug_renderer_info');
+		return {
+			vendor: gl.getParameter(ext.UNMASKED_VENDOR_WEBGL),
+			renderer: gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)
+		}
+	}`)
+	fmt.Println("WebGL:", webglInfo)
+
+	// Check timezone
+	tz := page2.MustEval(`() => Intl.DateTimeFormat().resolvedOptions().timeZone`).String()
+	fmt.Println("Timezone:", tz)
+
+	// Check canvas fingerprint (should be consistent with the seed)
+	canvasHash := page2.MustEval(`() => {
+		var c = document.createElement('canvas');
+		var ctx = c.getContext('2d');
+		ctx.textBaseline = 'top';
+		ctx.font = '14px Arial';
+		ctx.fillText('fingerprint test', 2, 2);
+		return c.toDataURL().slice(-20);
+	}`).String()
+	fmt.Println("Canvas (last 20 chars):", canvasHash)
+
+	log.Println("Fingerprint spoofing configured successfully!")
+}

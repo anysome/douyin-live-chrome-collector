@@ -1,0 +1,46 @@
+// 模板：事件监听（连接/断开/状态变化）
+// OnEvent 返回取消订阅函数，必须保留并在结束时调用，否则 handler 泄漏。
+// 事件派发是同步的：慢处理请在 handler 内 go 出去。
+package main
+
+import (
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/darkit/mqttx"
+)
+
+func main() {
+	m := mqttx.NewSessionManager()
+	defer m.Close()
+
+	unsubConnected := m.OnEvent(mqttx.EventSessionConnected, func(e mqttx.Event) {
+		log.Printf("[%s] 已连接 data=%v", e.Session, e.Data)
+	})
+	defer unsubConnected() // 必须调用
+
+	unsubDisconnected := m.OnEvent(mqttx.EventSessionDisconnected, func(e mqttx.Event) {
+		if err, ok := e.Data.(error); ok && err != nil {
+			log.Printf("[%s] 异常断开: %v", e.Session, err)
+		}
+	})
+	defer unsubDisconnected()
+
+	unsubState := m.OnEvent(mqttx.EventStateChanged, func(e mqttx.Event) {
+		if d, ok := e.Data.(map[string]interface{}); ok {
+			log.Printf("[%s] 状态 %v → %v", e.Session, d["old_state"], d["new_state"])
+		}
+	})
+	defer unsubState()
+
+	opts, _ := mqttx.QuickConnect("demo", "tcp://broker.example.com:1883").AutoReconnect().Build()
+	_ = m.AddSession(opts)
+	_ = m.WaitForAllSessions(30 * time.Second)
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	<-sig
+}

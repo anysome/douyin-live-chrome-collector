@@ -1,0 +1,10 @@
+file	.codex/config.toml	644	0	0
+file	.claude.json	600	0	0
+file	.claude/settings.json	644	0	0
+file	.claude/CLAUDE.md	644	0	0
+dir	.claude/sessions	700	0	0
+dir	.claude/commands	755	0	0
+dir	.claude/skills	755	0	0
+dir	.claude/output-styles	755	0	0
+dir	.config/opencode	755	0	0
+file	.codebuddy/settings.json	644	0	0

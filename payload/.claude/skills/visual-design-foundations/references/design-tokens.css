@@ -1,0 +1,197 @@
+/* ============================================================================
+ * 统一现代设计 Token 基底 · Unified Design Tokens (Single Source of Truth)
+ * ----------------------------------------------------------------------------
+ * 审美锚点：Linear / Vercel 极简高级 × shadcn 中性专业
+ * 技术栈：React + shadcn/ui + Tailwind（CSS 变量驱动，框架可无关复用）
+ * 用途：所有 UI 技能（ui-ux-pro-max / designing-ops-console / designing-shadcn /
+ *       applying-ui-design-system）的 token 单一来源，消除各自定义冲突。
+ *
+ * 色彩用 OKLCH（现代色彩空间，感知均匀、明度可预测、暗色翻转更自然）。
+ * shadcn 语义命名：background/foreground/card/primary/... 直接对接 shadcn/ui。
+ * ==========================================================================*/
+
+:root {
+  /* ---- 语义色板（OKLCH · 中性专业基调）---- */
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+
+  --primary: oklch(0.205 0 0);            /* 近黑主色，Linear/Vercel 式克制 */
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.985 0 0);
+
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+
+  /* 品牌强调色（可按项目覆盖；默认取克制的靛蓝，不喧宾夺主）*/
+  --brand: oklch(0.55 0.18 264);
+  --brand-foreground: oklch(0.985 0 0);
+
+  /* 数据可视化调色板（recharts / shadcn chart）*/
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
+
+  /* ---- 圆角（shadcn 基准 + 梯度）---- */
+  --radius: 0.625rem;                     /* 10px 基准 */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-full: 9999px;
+
+  /* ---- 阴影（分层：subtle 中性 + colored 品牌 + glass 玻璃）---- */
+  --shadow-xs: 0 1px 2px 0 oklch(0 0 0 / 0.05);
+  --shadow-sm: 0 1px 3px 0 oklch(0 0 0 / 0.08), 0 1px 2px -1px oklch(0 0 0 / 0.08);
+  --shadow-md: 0 4px 12px -2px oklch(0 0 0 / 0.10), 0 2px 6px -2px oklch(0 0 0 / 0.06);
+  --shadow-lg: 0 12px 28px -6px oklch(0 0 0 / 0.14), 0 4px 10px -4px oklch(0 0 0 / 0.08);
+  --shadow-xl: 0 24px 48px -12px oklch(0 0 0 / 0.18);
+  --shadow-colored: 0 8px 24px -6px oklch(0.55 0.18 264 / 0.35);   /* 品牌色阴影，用于 CTA 悬浮 */
+  --shadow-glass: 0 8px 32px 0 oklch(0 0 0 / 0.12);                /* 配合 backdrop-blur */
+
+  /* ---- 间距（8pt 网格 + fluid 流体）---- */
+  --space-1: 0.25rem;   /* 4 */
+  --space-2: 0.5rem;    /* 8 */
+  --space-3: 0.75rem;   /* 12 */
+  --space-4: 1rem;      /* 16 */
+  --space-6: 1.5rem;    /* 24 */
+  --space-8: 2rem;      /* 32 */
+  --space-12: 3rem;     /* 48 */
+  --space-16: 4rem;     /* 64 */
+  /* 流体间距：随视口平滑缩放，section 间距移动端自动收紧 */
+  --space-fluid-sm: clamp(1rem, 2vw, 1.5rem);
+  --space-fluid-md: clamp(1.5rem, 4vw, 3rem);
+  --space-fluid-lg: clamp(2.5rem, 6vw, 6rem);      /* section 纵向间距 */
+
+  /* ---- 字体 ---- */
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* 流体字阶（clamp：移动端不溢出、桌面端够大气）*/
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: clamp(1.25rem, 1rem + 1vw, 1.5rem);
+  --text-2xl: clamp(1.5rem, 1.2rem + 1.5vw, 2rem);
+  --text-3xl: clamp(1.875rem, 1.4rem + 2.4vw, 2.75rem);
+  --text-4xl: clamp(2.25rem, 1.6rem + 3.2vw, 3.75rem);   /* Hero 标题 */
+  --leading-tight: 1.15;
+  --leading-normal: 1.5;
+  --leading-relaxed: 1.65;
+  --measure: 65ch;                        /* 最佳阅读宽度 */
+
+  /* ---- 动效 Token（微交互一致性的关键）---- */
+  --duration-instant: 100ms;
+  --duration-fast: 150ms;
+  --duration-normal: 220ms;
+  --duration-slow: 320ms;
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);   /* 通用进出 */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);       /* 减速收尾，弹入感 */
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);/* 轻微回弹 */
+  --hover-lift: translateY(-2px);                  /* 卡片/按钮悬浮抬升 */
+
+  /* ---- z-index 层级（避免 magic number 打架）---- */
+  --z-base: 0;
+  --z-dropdown: 1000;
+  --z-sticky: 1100;
+  --z-overlay: 1200;
+  --z-modal: 1300;
+  --z-popover: 1400;
+  --z-toast: 1500;
+  --z-tooltip: 1600;
+
+  /* ---- 响应式断点（对齐 Tailwind；CSS 变量无法直接用于 @media，
+   *      此处作为文档基准，实际断点见 responsive-system.md）---- */
+  --bp-sm: 640px;
+  --bp-md: 768px;
+  --bp-lg: 1024px;
+  --bp-xl: 1280px;
+  --bp-2xl: 1536px;
+  --container-max: 1280px;                /* 内容最大宽，超宽屏居中留白 */
+
+  /* ---- 移动端安全区（刘海屏 / 底部 Home Indicator）---- */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --tap-target: 44px;                     /* iOS HIG 最小触摸目标 */
+}
+
+/* ---- 暗色模式（OKLCH 翻转，明度可预测）---- */
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: oklch(0.985 0 0);
+
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.15);
+  --ring: oklch(0.556 0 0);
+
+  --brand: oklch(0.62 0.19 264);
+
+  --shadow-sm: 0 1px 3px 0 oklch(0 0 0 / 0.4);
+  --shadow-md: 0 4px 12px -2px oklch(0 0 0 / 0.5);
+  --shadow-lg: 0 12px 28px -6px oklch(0 0 0 / 0.6);
+  --shadow-glass: 0 8px 32px 0 oklch(0 0 0 / 0.4);
+
+  --chart-1: oklch(0.488 0.243 264.376);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.627 0.265 303.9);
+  --chart-5: oklch(0.645 0.246 16.439);
+}
+
+/* 尊重系统减弱动效偏好：关掉非必要过渡/动画 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ============================================================================
+ * Tailwind v4 映射（放进全局 CSS；v3 项目改写进 tailwind.config.js theme.extend）
+ * ----------------------------------------------------------------------------
+ * @theme inline {
+ *   --color-background: var(--background);
+ *   --color-foreground: var(--foreground);
+ *   --color-primary: var(--primary);
+ *   --color-brand: var(--brand);
+ *   --radius-lg: var(--radius-lg);
+ *   --shadow-md: var(--shadow-md);
+ *   ...
+ * }
+ * 用法：className="bg-background text-foreground rounded-lg shadow-md"
+ *       动效：style={{ transition: "transform var(--duration-normal) var(--ease-out)" }}
+ * ==========================================================================*/

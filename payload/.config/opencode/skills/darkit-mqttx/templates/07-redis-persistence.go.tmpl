@@ -1,0 +1,47 @@
+// 模板：Redis 持久化（多实例共享会话状态）
+// Redis 不可达时自动降级到内存存储（记日志），不阻断启动。
+package main
+
+import (
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/darkit/mqttx"
+)
+
+func main() {
+	m := mqttx.NewSessionManager()
+	defer m.Close()
+
+	opts, err := mqttx.NewSessionBuilder("redis-sess").
+		Brokers("tcp://broker.example.com:1883").
+		ClientID("device-002").
+		PersistentSession(true).
+		RedisStorageWithOptions(&mqttx.RedisOptions{
+			Addr:      "redis.example.com:6379",
+			Password:  "secret",
+			DB:        0,
+			KeyPrefix: "mqttx:session:",
+			TTL:       86400, // 秒
+			PoolSize:  20,
+		}).
+		AutoReconnect().
+		Build()
+	if err != nil {
+		log.Fatal(err)
+	}
+	opts.ConnectProps.CleanSession = false
+	opts.ConnectProps.ResumeSubs = true
+
+	if err := m.AddSession(opts); err != nil {
+		log.Fatal(err)
+	}
+	_ = m.WaitForAllSessions(30 * time.Second)
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	<-sig
+}
