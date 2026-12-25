@@ -1,6 +1,6 @@
 # 抖音采集器 · 迁移口径与事件契约
 
-本仓是 `asfun/dsh-fun-live` 的 `douyin-live-chrome-collector` 独立组件仓。接口事实源是
+本仓是 `asfun/dsh-fun-live` 的 `douyin-collector` 独立组件仓。接口事实源是
 `asfun/dsh-fun-live` 的 `docs/COMPONENT-INTEGRATION.md` 与 `docs/HOME-API.md`；
 本文只记本组件自己的事件映射、上报与风控口径（从家仓 `docs/COLLECTOR-DOUYIN.md` 迁移）。
 
