@@ -1,0 +1,42 @@
+# 抖音采集器独立仓 CI：自测 + 可运行包归档（生产依赖随包分发，解压即用）。
+# 测试全部离线：不依赖 Chrome / 直播网络 / 家服务。
+main:
+  push:
+    - name: test-and-package
+      docker:
+        image: node:22
+      stages:
+        - name: test
+          script: npm ci && npm test
+        - name: package
+          script: |
+            set -e
+            sh scripts/pack-release.sh
+            echo "== 校验发布包解压即跑（离线，不执行 npm install / 不拉起 Chrome）=="
+            pkg_root=/tmp/pkg-check/douyin-collector
+            rm -rf /tmp/pkg-check
+            mkdir -p /tmp/pkg-check/other-cwd
+            tar -xzf dist/douyin-collector.tar.gz -C /tmp/pkg-check
+            test -f "$pkg_root/node_modules/protobufjs/package.json"
+            test -f "$pkg_root/docs/COLLECTOR-DOUYIN.md"
+            (cd /tmp/pkg-check/other-cwd && node -e '
+              const { createRequire } = require("node:module");
+              const path = require("node:path");
+              const root = process.argv[1];
+              const req = createRequire(path.join(root, "combine.mjs"));
+              if (!req.resolve("protobufjs/package.json").startsWith(path.join(root, "node_modules"))) {
+                throw new Error("protobufjs 未从包根解析");
+              }
+            ' "$pkg_root")
+
+  pull_request:
+    - name: test-and-package
+      docker:
+        image: node:22
+      stages:
+        - name: test
+          script: npm ci && npm test
+        - name: package
+          script: |
+            set -e
+            sh scripts/pack-release.sh
