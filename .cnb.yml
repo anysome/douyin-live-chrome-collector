@@ -29,6 +29,20 @@ main:
               }
             ' "$pkg_root")
 
+  api_trigger_publish:
+    - name: publish-release-asset
+      docker:
+        image: node:22
+      stages:
+        - name: package
+          script: sh scripts/pack-release.sh
+        - name: upload
+          image: cnbcool/attachments:latest
+          settings:
+            tag: "0.2.0"
+            attachments:
+              - "./dist/douyin-live-chrome-collector.tar.gz"
+
   pull_request:
     - name: test-and-package
       docker:
