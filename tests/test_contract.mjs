@@ -35,10 +35,11 @@ test('collector.mjs / danmaku.mjs 的 --profile 默认落组件包内，不出�
   }
 });
 
-test('可运行包声明生产依赖，不依赖家仓 backend/package.json', () => {
+test('开发依赖含 esbuild，生产依赖不依赖家仓 backend/package.json', () => {
   const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.dependencies.protobufjs, '^8.8.1');
+  assert.ok(pkg.devDependencies.esbuild, '构建期用 esbuild 产出精简包');
   assert.ok(readFileSync(join(ROOT, 'package-lock.json'), 'utf8').includes('"node_modules/protobufjs"'));
 });
 
@@ -48,4 +49,5 @@ test('README 引用的文档随包存在，且发布包包含 docs', () => {
   assert.ok(existsSync(join(ROOT, 'docs/COLLECTOR-DOUYIN.md')));
   const files = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).files;
   assert.ok(files.includes('docs/'));
+  assert.ok(!files.includes('node_modules/'), '发布包不再随包分发 node_modules');
 });
