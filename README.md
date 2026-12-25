@@ -20,8 +20,9 @@ curl -fLO https://cnb.cool/asfun/douyin-live-chrome-collector/-/releases/downloa
 tar -xzf douyin-live-chrome-collector.tar.gz -C <dsh-fun-live>/backend/collectors/
 ```
 
-包内已带 `node_modules/`（`protobufjs` 及 `long` 生产依赖），**不要再 `npm install`**。
-`createRequire(import.meta.url)` 从组件包根解析 `protobufjs`。
+包内是 esbuild 构建后的精简产物（`combine.mjs` / `collector.mjs` / `danmaku.mjs`），已内联
+`events.mjs` / `poster.mjs` / `protobufjs` 与 `douyin.proto.json`，**不要再 `npm install`**，
+也不需要 `node_modules/` 或 proto JSON 文件。
 不要与旧副本同时存在：两个 `manifest.json` 都是 `id=douyin-live-chrome-collector` 时 `scan()` 会静默跳过一个。
 登录态与代码目录分离：家注入 `--profile={dataDir}/browser`，落 `DATA_ROOT/douyin-live-chrome-collector/browser`，
 升级组件包不丢 cookie。
@@ -60,11 +61,11 @@ node combine.mjs \
 
 ```
 npm ci
-npm test                 # 三个离线自测：events / poster / manifest 与 profile 契约
-sh scripts/pack-release.sh   # 产出 dist/douyin-live-chrome-collector.tar.gz（生产依赖随包）
+npm test                 # 离线自测：events / poster / manifest 契约 / 发布包产物
+sh scripts/pack-release.sh   # 产出 dist/douyin-live-chrome-collector.tar.gz（精简构建产物）
 ```
 
-CI（`.cnb.yml`）在 push / PR 上跑 `npm ci && npm test`，并产出发布归档、
-离线校验解压后 `protobufjs` 可从包根解析、文档随包；推送 Tag 时自动跑测试、
+CI（`.cnb.yml`）在 push / PR 上跑 `npm ci && npm test`，并构建发布归档、
+离线校验解压后仅含精简产物与文档（无源码 / 无 `node_modules`）、任意 cwd 可启动；推送 Tag 时自动跑测试、
 打包并把发布包上传到对应 Release 附件（需先有该 Tag 的 Release）。真机回归（Chrome 登录态 +
 直播间 5 类事件 + 风控停写 + 默认/显式 `--profile` 落盘）容器无环境，需在本地按本节执行。

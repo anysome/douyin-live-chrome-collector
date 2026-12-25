@@ -37,12 +37,10 @@ import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { createRequire } from 'node:module';
 import { normalize, systemEvent, isRiskSignal, DedupeWindow } from './events.mjs';
 import { Poster } from './poster.mjs';
 
-const require = createRequire(import.meta.url);
-const protobuf = require('protobufjs');
+import protobuf from 'protobufjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
