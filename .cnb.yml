@@ -13,10 +13,10 @@ main:
             set -e
             sh scripts/pack-release.sh
             echo "== 校验发布包解压即跑（离线，不执行 npm install / 不拉起 Chrome）=="
-            pkg_root=/tmp/pkg-check/douyin-collector
+            pkg_root=/tmp/pkg-check/douyin-live-chrome-collector
             rm -rf /tmp/pkg-check
             mkdir -p /tmp/pkg-check/other-cwd
-            tar -xzf dist/douyin-collector.tar.gz -C /tmp/pkg-check
+            tar -xzf dist/douyin-live-chrome-collector.tar.gz -C /tmp/pkg-check
             test -f "$pkg_root/node_modules/protobufjs/package.json"
             test -f "$pkg_root/docs/COLLECTOR-DOUYIN.md"
             (cd /tmp/pkg-check/other-cwd && node -e '

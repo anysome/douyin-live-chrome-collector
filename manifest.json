@@ -1,5 +1,5 @@
 {
-  "id": "douyin-collector",
+  "id": "douyin-live-chrome-collector",
   "kind": "collector",
   "label": "抖音采集器",
   "capabilities": [
