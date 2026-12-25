@@ -1,6 +1,6 @@
 # 抖音直播采集器（独立组件仓）
 
-`asfun/dsh-fun-live` 的 `douyin-live-chrome-collector` 独立组件。把自己起一个 Chrome、
+`asfun/dsh-fun-live` 的 `douyin-collector` 独立组件。把自己起一个 Chrome、
 用 CDP 截直播间 WebSocket 帧（`mode=ws`，默认）或轮询聊天区 DOM（`mode=danmaku`，备选），
 翻译成**规范事件**批量 `POST /home/events` 写进家。
 
@@ -12,7 +12,7 @@
 ## 安装（解压即用，不执行 npm install）
 
 从本仓 CI 的发布归档下载 `douyin-live-chrome-collector.tar.gz`，解压到 `asfun/dsh-fun-live` 的
-**`backend/collectors/douyin-live-chrome-collector/`**（组件包自带 `manifest.json`，由家的 `components.scan()` 按 `id` 发现；解压到 `DATA_ROOT` 下家看不见）：
+**`backend/collectors/`**（组件包自带 `manifest.json`，由家的 `components.scan()` 按 `id` 发现；解压到 `DATA_ROOT` 下家看不见）：
 
 ```
 tar -xzf douyin-live-chrome-collector.tar.gz -C <dsh-fun-live>/backend/collectors/
