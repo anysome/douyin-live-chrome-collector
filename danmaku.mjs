@@ -39,7 +39,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 //
 // browserProfile 是**基于本文件位置**算出来的绝对路径，不能用相对路径：
 // `resolve('browser')` 认的是 process.cwd()，换个目录启动就落到别处去了。
-// 家启动时会注入 `--profile={dataDir}/browser`（DATA_ROOT/douyin-collector/browser），
+// 家启动时会注入 `--profile={dataDir}/browser`（DATA_ROOT/douyin-live-chrome-collector/browser），
 // 这里只兜底手动启动：登录态落组件包自己的 `browser/`。
 const CFG = {
   cdpPort: 9226, pollMs: 900,

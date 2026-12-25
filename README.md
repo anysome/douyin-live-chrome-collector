@@ -1,6 +1,6 @@
 # 抖音直播采集器（独立组件仓）
 
-`asfun/dsh-fun-live` 的 `douyin-collector` 独立组件。把自己起一个 Chrome、
+`asfun/dsh-fun-live` 的 `douyin-live-chrome-collector` 独立组件。把自己起一个 Chrome、
 用 CDP 截直播间 WebSocket 帧（`mode=ws`，默认）或轮询聊天区 DOM（`mode=danmaku`，备选），
 翻译成**规范事件**批量 `POST /home/events` 写进家。
 
@@ -11,17 +11,17 @@
 
 ## 安装（解压即用，不执行 npm install）
 
-从本仓 CI 的发布归档下载 `douyin-collector.tar.gz`，解压到 `asfun/dsh-fun-live` 的
-**`backend/collectors/douyin-collector/`**（组件包自带 `manifest.json`，由家的 `components.scan()` 按 `id` 发现；解压到 `DATA_ROOT` 下家看不见）：
+从本仓 CI 的发布归档下载 `douyin-live-chrome-collector.tar.gz`，解压到 `asfun/dsh-fun-live` 的
+**`backend/collectors/douyin-live-chrome-collector/`**（组件包自带 `manifest.json`，由家的 `components.scan()` 按 `id` 发现；解压到 `DATA_ROOT` 下家看不见）：
 
 ```
-tar -xzf douyin-collector.tar.gz -C <dsh-fun-live>/backend/collectors/
+tar -xzf douyin-live-chrome-collector.tar.gz -C <dsh-fun-live>/backend/collectors/
 ```
 
 包内已带 `node_modules/`（`protobufjs` 及 `long` 生产依赖），**不要再 `npm install`**。
 `createRequire(import.meta.url)` 从组件包根解析 `protobufjs`。
-不要与旧副本同时存在：两个 `manifest.json` 都是 `id=douyin-collector` 时 `scan()` 会静默跳过一个。
-登录态与代码目录分离：家注入 `--profile={dataDir}/browser`，落 `DATA_ROOT/douyin-collector/browser`，
+不要与旧副本同时存在：两个 `manifest.json` 都是 `id=douyin-live-chrome-collector` 时 `scan()` 会静默跳过一个。
+登录态与代码目录分离：家注入 `--profile={dataDir}/browser`，落 `DATA_ROOT/douyin-live-chrome-collector/browser`，
 升级组件包不丢 cookie。
 
 ## 手动启动
@@ -51,7 +51,7 @@ node combine.mjs \
 | `--batch` / `--flush-ms` | 批量上报条数与最长攒批窗口（默认 20 条 / 100ms） |
 | `--cdp-port` | 浏览器调试端口（默认 `ws` 9227 / `danmaku` 9226） |
 
-一般不用手动跑：控制台「直播配置」填 roomId → 「服务组件」页启 `douyin-collector`，
+一般不用手动跑：控制台「直播配置」填 roomId → 「服务组件」页启 `douyin-live-chrome-collector`，
 家按 manifest 的 `cmd` 模板渲染出启动命令。
 
 ## 自测与发包
@@ -59,7 +59,7 @@ node combine.mjs \
 ```
 npm ci
 npm test                 # 三个离线自测：events / poster / manifest 与 profile 契约
-sh scripts/pack-release.sh   # 产出 dist/douyin-collector.tar.gz（生产依赖随包）
+sh scripts/pack-release.sh   # 产出 dist/douyin-live-chrome-collector.tar.gz（生产依赖随包）
 ```
 
 CI（`.cnb.yml`）在 push / PR 上跑 `npm ci && npm test`，并产出发布归档、
