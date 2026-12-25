@@ -1,0 +1,38 @@
+# 抖音采集器独立仓 CI：自测 + 可运行包归档（生产依赖随包分发，解压即用）。
+# 测试全部离线：不依赖 Chrome / 直播网络 / 家服务。
+main:
+  push:
+    - name: test-and-package
+      docker:
+        image: node:22
+      stages:
+        - name: test
+          script: npm ci && npm test
+        - name: package
+          script: |
+            set -e
+            sh scripts/pack-release.sh
+            echo "== 校验发布包解压即跑（不执行 npm install）=="
+            mkdir -p /tmp/pkg-check
+            tar -xzf dist/douyin-collector.tar.gz -C /tmp/pkg-check
+            (cd /tmp && node /tmp/pkg-check/douyin-collector/combine.mjs --mode=ws \
+              --roomId=460957224524 --home=http://127.0.0.1:7390 \
+              --profile=/tmp/pkg-check/douyin-collector/browser --cdp-port=19927 --flush-ms=100) &
+            pid=$!
+            sleep 2
+            kill "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null || true
+            test -d /tmp/pkg-check/douyin-collector/browser
+            test -f /tmp/pkg-check/douyin-collector/node_modules/protobufjs/package.json
+
+  pull_request:
+    - name: test-and-package
+      docker:
+        image: node:22
+      stages:
+        - name: test
+          script: npm ci && npm test
+        - name: package
+          script: |
+            set -e
+            sh scripts/pack-release.sh

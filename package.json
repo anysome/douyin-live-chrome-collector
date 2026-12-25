@@ -1,0 +1,26 @@
+{
+  "name": "douyin-live-chrome-collector",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "抖音直播采集器：CDP 截直播间 WebSocket / DOM 轮询，规范事件 POST /home/events",
+  "scripts": {
+    "test": "node --test tests/*.mjs",
+    "pack:release": "sh scripts/pack-release.sh"
+  },
+  "dependencies": {
+    "protobufjs": "^8.8.1"
+  },
+  "files": [
+    "manifest.json",
+    "combine.mjs",
+    "collector.mjs",
+    "danmaku.mjs",
+    "events.mjs",
+    "poster.mjs",
+    "douyin.proto.json",
+    "node_modules/",
+    "README.md",
+    "docs/"
+  ]
+}

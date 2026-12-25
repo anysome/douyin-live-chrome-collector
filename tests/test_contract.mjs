@@ -1,0 +1,43 @@
+// 清单与 --profile 路径契约自测：node --test tests/test_contract.mjs
+// 不依赖 Chrome / 网络 / 家服务。
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const manifest = JSON.parse(readFileSync(join(ROOT, 'manifest.json'), 'utf8'));
+
+test('manifest 身份与契约保持与 dsh-fun-live 一致', () => {
+  assert.equal(manifest.id, 'douyin-collector');
+  assert.equal(manifest.kind, 'collector');
+  assert.ok(Array.isArray(manifest.cmd) && manifest.cmd.length >= 2);
+  assert.equal(manifest.cmd[0], '{node}');
+  assert.equal(manifest.cmd[1], '{collector}/combine.mjs');
+  assert.ok(manifest.cmd.includes('--home={homeUrl}'), '唯一握手点 --home');
+  assert.ok(manifest.cmd.includes('--session={session}'), '场次显式注入');
+  assert.ok(manifest.cmd.includes('--profile={dataDir}/browser'), '登录态归组件私有目录');
+  assert.ok(manifest.cmd.includes('--mode={config.mode}'));
+  assert.ok(manifest.cmd.includes('--roomId={config.roomId}'));
+  const mode = (manifest.config || []).find(f => f.key === 'mode');
+  assert.equal(mode?.default, 'ws');
+});
+
+test('collector.mjs / danmaku.mjs 的 --profile 默认落组件包内，不出现 storages 或上跳路径', () => {
+  for (const f of ['collector.mjs', 'danmaku.mjs']) {
+    const src = readFileSync(join(ROOT, f), 'utf8');
+    assert.match(src, /browserProfile:\s*resolve\(HERE,\s*'browser'\)/, f);
+    assert.doesNotMatch(src, /resolve\(HERE,\s*'\.\.\//, f);
+    assert.doesNotMatch(src, /storages\//, f);
+    assert.doesNotMatch(src, /\.live-browser/, f);
+    assert.doesNotMatch(src, /config\.json/, f);
+  }
+});
+
+test('可运行包声明生产依赖，不依赖家仓 backend/package.json', () => {
+  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+  assert.equal(pkg.type, 'module');
+  assert.equal(pkg.dependencies.protobufjs, '^8.8.1');
+  assert.ok(readFileSync(join(ROOT, 'package-lock.json'), 'utf8').includes('"node_modules/protobufjs"'));
+});

@@ -1,0 +1,38 @@
+{
+  "id": "douyin-collector",
+  "kind": "collector",
+  "label": "抖音采集器",
+  "capabilities": [
+    "chat",
+    "gift",
+    "enter",
+    "like",
+    "follow",
+    "membership",
+    "system"
+  ],
+  "config": [
+    {
+      "key": "roomId",
+      "type": "string",
+      "label": "直播间号",
+      "tips": "live.douyin.com/ 后面那串数字"
+    },
+    {
+      "key": "mode",
+      "type": "string",
+      "label": "采集方式",
+      "tips": "ws = CDP 截 WebSocket｜danmaku = DOM 轮询（备选，取不到礼物）",
+      "default": "ws"
+    }
+  ],
+  "cmd": [
+    "{node}",
+    "{collector}/combine.mjs",
+    "--mode={config.mode}",
+    "--roomId={config.roomId}",
+    "--home={homeUrl}",
+    "--session={session}",
+    "--profile={dataDir}/browser"
+  ]
+}
