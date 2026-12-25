@@ -12,7 +12,7 @@
 ## 安装（解压即用，不执行 npm install）
 
 从本仓 CI 的发布归档下载 `douyin-collector.tar.gz`，解压到 `asfun/dsh-fun-live` 的
-**`backend/collectors/douyin/`**（该目录由家的 `components.scan()` 扫描；解压到 `DATA_ROOT` 下家看不见）：
+**`backend/collectors/douyin-collector/`**（组件包自带 `manifest.json`，由家的 `components.scan()` 按 `id` 发现；解压到 `DATA_ROOT` 下家看不见）：
 
 ```
 tar -xzf douyin-collector.tar.gz -C <dsh-fun-live>/backend/collectors/

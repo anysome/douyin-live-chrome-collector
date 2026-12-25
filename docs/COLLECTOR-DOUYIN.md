@@ -10,7 +10,7 @@
   `--roomId` / `--mode` / `--session` / `--profile` 全部命令行注入。
 - `manifest.json` 的 `id` 保持 `douyin-collector`、`kind` 保持 `collector`，
   `cmd` 保持 `--profile={dataDir}/browser`（`{dataDir}` = `DATA_ROOT/douyin-collector/`）。
-- 发布包下载解压到 `backend/collectors/douyin/` 即被家的 `components.scan()` 发现；
+- 发布包下载解压到 `backend/collectors/douyin-collector/` 即被家的 `components.scan()` 按 `id` 发现；
   登录态落 `DATA_ROOT/douyin-collector/browser`，与代码目录分离，升级组件包不丢 cookie。
 - 本期不改造装载边界，解压到 `DATA_ROOT` 下当前家看不见；且不要与旧副本同时存在
   （同 id 会被 `scan()` 静默去重跳过一个）。
