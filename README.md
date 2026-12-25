@@ -63,5 +63,5 @@ sh scripts/pack-release.sh   # 产出 dist/douyin-collector.tar.gz（生产依�
 ```
 
 CI（`.cnb.yml`）在 push / PR 上跑 `npm ci && npm test`，并产出发布归档、
-校验解压后不装依赖即可启动且 `browser/` 落盘正确。真机回归（Chrome 登录态 +
-直播间 5 类事件 + 风控停写）容器无环境，需在本地按本节执行。
+离线校验解压后 `protobufjs` 可从包根解析、文档随包。真机回归（Chrome 登录态 +
+直播间 5 类事件 + 风控停写 + 默认/显式 `--profile` 落盘）容器无环境，需在本地按本节执行。

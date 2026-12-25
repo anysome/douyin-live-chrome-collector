@@ -12,18 +12,22 @@ main:
           script: |
             set -e
             sh scripts/pack-release.sh
-            echo "== 校验发布包解压即跑（不执行 npm install）=="
-            mkdir -p /tmp/pkg-check
+            echo "== 校验发布包解压即跑（离线，不执行 npm install / 不拉起 Chrome）=="
+            pkg_root=/tmp/pkg-check/douyin-collector
+            rm -rf /tmp/pkg-check
+            mkdir -p /tmp/pkg-check/other-cwd
             tar -xzf dist/douyin-collector.tar.gz -C /tmp/pkg-check
-            (cd /tmp && node /tmp/pkg-check/douyin-collector/combine.mjs --mode=ws \
-              --roomId=460957224524 --home=http://127.0.0.1:7390 \
-              --profile=/tmp/pkg-check/douyin-collector/browser --cdp-port=19927 --flush-ms=100) &
-            pid=$!
-            sleep 2
-            kill "$pid" 2>/dev/null || true
-            wait "$pid" 2>/dev/null || true
-            test -d /tmp/pkg-check/douyin-collector/browser
-            test -f /tmp/pkg-check/douyin-collector/node_modules/protobufjs/package.json
+            test -f "$pkg_root/node_modules/protobufjs/package.json"
+            test -f "$pkg_root/docs/COLLECTOR-DOUYIN.md"
+            (cd /tmp/pkg-check/other-cwd && node -e '
+              const { createRequire } = require("node:module");
+              const path = require("node:path");
+              const root = process.argv[1];
+              const req = createRequire(path.join(root, "combine.mjs"));
+              if (!req.resolve("protobufjs/package.json").startsWith(path.join(root, "node_modules"))) {
+                throw new Error("protobufjs 未从包根解析");
+              }
+            ' "$pkg_root")
 
   pull_request:
     - name: test-and-package

@@ -2,7 +2,7 @@
 // 不依赖 Chrome / 网络 / 家服务。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -40,4 +40,12 @@ test('可运行包声明生产依赖，不依赖家仓 backend/package.json', ()
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.dependencies.protobufjs, '^8.8.1');
   assert.ok(readFileSync(join(ROOT, 'package-lock.json'), 'utf8').includes('"node_modules/protobufjs"'));
+});
+
+test('README 引用的文档随包存在，且发布包包含 docs', () => {
+  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+  assert.ok(readme.includes('docs/COLLECTOR-DOUYIN.md'));
+  assert.ok(existsSync(join(ROOT, 'docs/COLLECTOR-DOUYIN.md')));
+  const files = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).files;
+  assert.ok(files.includes('docs/'));
 });
