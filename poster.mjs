@@ -1,7 +1,7 @@
 // 抖音采集器 · 批量上报（A6）
 // =============================================================================
-// 攒一批一次性 POST 到 /home/events，失败的放回缓冲下轮重试（保序、不丢）。
-// **只走 /home/events 一条写入路径**（HOME-API §4），不降级旧 /api/ingest。
+// 攒一批一次性 POST 到 /funlive/home/events，失败的放回缓冲下轮重试（保序、不丢）。
+// **只走 /funlive/home/events 一条写入路径**（HOME-API §4），不降级旧 /funlive/api/ingest。
 //
 // 幂等靠 event.id（家按 id 去重，重复计入 dups）：所以「断网重试」不会产生重复事件。
 // 风控命中（stopWrite）后自己停写 —— 这之后的平台事件不再进缓冲，只放行 system 事件。
@@ -159,7 +159,7 @@ export class Poster {
     const ac = new AbortController();
     const t = setTimeout(() => ac.abort(), this.timeoutMs);
     try {
-      const r = await fetch(`${this.base}/home/events`, {
+      const r = await fetch(`${this.base}/funlive/home/events`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),

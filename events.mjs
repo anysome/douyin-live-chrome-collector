@@ -3,7 +3,7 @@
 // 采集器只做三件事（架构 §4.1）：
 //   1. 平台协议 → 规范事件字段（**翻译，不做取舍**）
 //   2. 生成稳定 id（平台 msg_id 优先；没有就 platform:room:uid:ts:指纹）
-//   3. 批量 + 重试上报到 POST /home/events；风控命中自己停写并写 system 事件
+//   3. 批量 + 重试上报到 POST /funlive/home/events；风控命中自己停写并写 system 事件
 //
 // 不做聚合（聚合是家读侧的事 A3）、不推理、不回复、不知道舞台存在。
 // 平台字段不出这个文件：抖音的 diamondCount 在这里就翻译成 gift.valueYuan。

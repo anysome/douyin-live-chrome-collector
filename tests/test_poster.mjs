@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 抖音采集器 · 上报层自测：node --test tests/test_poster.mjs
-// 起一个最小的假「家」HTTP 服务（/home/events），验证：
+// 起一个最小的假「家」HTTP 服务（/funlive/home/events），验证：
 //   ① 批量上报（攒批 / flush-ms）
 //   ② 失败重试不产生重复（家侧 dups 能体现）
 //   ③ 风控停写后只放行 system
@@ -20,7 +20,7 @@ const server = http.createServer((req, res) => {
   let raw = '';
   req.on('data', (c) => { raw += c; });
   req.on('end', () => {
-    if (req.method === 'POST' && req.url === '/home/events') {
+    if (req.method === 'POST' && req.url === '/funlive/home/events') {
       if (failNext > 0) {
         failNext--;
         res.writeHead(500, { 'Content-Type': 'application/json' });

@@ -3,6 +3,8 @@
 本仓是 `asfun/dsh-fun-live` 的 `douyin-collector` 独立组件仓。接口事实源是
 `asfun/dsh-fun-live` 的 `docs/COMPONENT-INTEGRATION.md` 与 `docs/HOME-API.md`；
 本文只记本组件自己的事件映射、上报与风控口径（从家仓 `docs/COLLECTOR-DOUYIN.md` 迁移）。
+家侧 0.3.0 起自家接口统一 `/funlive/` 前缀：事件写入口 `POST /funlive/home/events`，
+旧 `/home/events`、`/api/ingest` 一律 404（无兼容别名）；`--home=<homeUrl>` 仍指向 7390 控制端口。
 
 ## 唯一握手点与交付契约
 
@@ -37,12 +39,12 @@
 - **按 `id` 去重**：平台重发 / 断线补读造成的真重复，采集器用有界窗口（20k 条）挡一次，家再兜底。
 
 除此之外**不做任何取舍**：不合并、不按窗口聚合、不按 uid 归并 —— 那是家的读侧
-（`GET /home/events?collapse=...` / `POST /home/aggregate`）的事。
+（`GET /funlive/home/events?collapse=...` / `POST /funlive/home/aggregate`）的事。
 
 ## 写出去的形状
 
 ```
-POST /home/events
+POST /funlive/home/events
 { "session": "20261216-001",                 // --session 有值才带；没有就缺省，家按当前场次补
   "events": [ { "id": "douyin:7382…",
                 "kind": "chat",
@@ -60,11 +62,11 @@ POST /home/events
 - **必填三件套 `id / kind / ts` 一定带上**；`user` 缺失按匿名观众（`name: "观众"`）。
 - `gift` 只在 `gift` 出现；`amount` 抖音这条链路不产出。
 - **`session` 由控制面显式注入**：关舞台收场后继续写旧分片，直到被停；没有 live 场次时落 `_default`。
-- **只走 `/home/events` 一条写入路径**：旧 `/api/ingest` 已下线，写入失败按「失败重试」处理。
+- **只走 `/funlive/home/events` 一条写入路径**：旧 `/api/ingest`（0.3.0 起为 `/funlive/api/ingest`）已下线，写入失败按「失败重试」处理。
 
 ## 批量与重试
 
-- 攒够 **20 条** 或等 **100ms** 发一次 `POST /home/events`（`--batch` / `--flush-ms`）。
+- 攒够 **20 条** 或等 **100ms** 发一次 `POST /funlive/home/events`（`--batch` / `--flush-ms`）。
 - **失败整批放回缓冲**（保序、不丢），退避 **2s 起**：`1000 * 2^failed` → 2/4/8/15/15…（15s 封顶）。
 - **重试不产生重复事件**：靠 `event.id`，家侧重复计入 `dups`（不算 `rejected`）。
 - 整批保序靠两处数组顺序：`stopWrite`/`flush` 回填 `retry` 到队头、`flush()` 开头
@@ -80,7 +82,7 @@ POST /home/events
   DOM 轮询读到的聊天区文本；判据是 `events.mjs` 的 `isRiskSignal()`。
 - 命中后：**停写**（`poster.stopWrite()` 丢掉 `buf + retry` 的未落地平台事件，在途那批不算）；
   **写一条 `system` 事件**（`text: "source.offline"`，`user.name: "system"`）并立刻 `kick()`
-  让它落地；控制台（`/api/procs/logs`）能看到 `status={...}` 那行。
+  让它落地；控制台（`/funlive/api/procs/logs`）能看到 `status={...}` 那行。
 - **停写不退出进程**：采集器还在，只是不再往家写平台事件。家不管平台规则 —— 停不停是采集器自己说了算。
 - 三处实现合起来才成立：`stopWrite()` 清 `buf` + 清 `retry` + 取消定时器；
   `flush()` 开头 `if (this.stopped && !isSystemBatch) return`（`isSystemBatch` 隐含
