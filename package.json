@@ -1,6 +1,6 @@
 {
   "name": "douyin-live-chrome-collector",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "抖音直播采集器：CDP 截直播间 WebSocket / DOM 轮询，规范事件 POST /funlive/home/events",

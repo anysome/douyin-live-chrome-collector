@@ -11,12 +11,12 @@
 
 ## 安装（解压即用，不执行 npm install）
 
-从本仓 [Release 附件](https://cnb.cool/asfun/douyin-live-chrome-collector/-/releases/download/v0.2.0/douyin-live-chrome-collector.tar.gz)
+从本仓 [Release 附件](https://cnb.cool/asfun/douyin-live-chrome-collector/-/releases/download/v0.3.0/douyin-live-chrome-collector.tar.gz)
 下载 `douyin-live-chrome-collector.tar.gz`，解压到 `asfun/dsh-fun-live` 的
 **`backend/collectors/`**（组件包自带 `manifest.json`，由家的 `components.scan()` 按 `id` 发现；解压到 `DATA_ROOT` 下家看不见）：
 
 ```
-curl -fLO https://cnb.cool/asfun/douyin-live-chrome-collector/-/releases/download/v0.2.0/douyin-live-chrome-collector.tar.gz
+curl -fLO https://cnb.cool/asfun/douyin-live-chrome-collector/-/releases/download/v0.3.0/douyin-live-chrome-collector.tar.gz
 tar -xzf douyin-live-chrome-collector.tar.gz -C <dsh-fun-live>/backend/collectors/
 ```
 
