@@ -51,3 +51,18 @@ test('README 引用的文档随包存在，且发布包包含 docs', () => {
   assert.ok(files.includes('docs/'));
   assert.ok(!files.includes('node_modules/'), '发布包不再随包分发 node_modules');
 });
+
+test('上报路径与家 0.3.0 契约一致：POST /funlive/home/events', () => {
+  const poster = readFileSync(join(ROOT, 'poster.mjs'), 'utf8');
+  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+  const docs = readFileSync(join(ROOT, 'docs/COLLECTOR-DOUYIN.md'), 'utf8');
+
+  assert.match(poster, /fetch\(`\$\{this\.base\}\/funlive\/home\/events`/, 'poster 写入口');
+  assert.match(readme, /POST \/funlive\/home\/events/, 'README 写入口');
+  assert.match(docs, /POST \/funlive\/home\/events/, '事件契约写入口');
+  // 全仓生产代码不得残留裸 /home/、/api/、/thumb/ 旧主路径
+  for (const f of ['collector.mjs', 'danmaku.mjs', 'events.mjs', 'poster.mjs', 'combine.mjs']) {
+    const src = readFileSync(join(ROOT, f), 'utf8');
+    assert.doesNotMatch(src, /(?<!funlive)\/(?:home|api|thumb)\//, `${f} 不得残留旧主路径`);
+  }
+});

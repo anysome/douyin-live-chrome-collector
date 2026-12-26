@@ -5,7 +5,7 @@
  *
  * **它是 `douyin` 采集器的备选 `mode`（架构 §4.2）**：`manifest.json` 的
  * `mode=danmaku` 走这里，`mode=ws`（默认）走 `collector.mjs`。
- * 不另立采集器 —— 同一个 `douyin`，同一个写入口（`POST /home/events`）。
+ * 不另立采集器 —— 同一个 `douyin`，同一个写入口（`POST /funlive/home/events`）。
  *
  * 原理：自己拉起一个 Chrome，用 DevTools Protocol 打开直播间页面，
  * 轮询聊天区 DOM 取出新消息，翻译成**规范事件**（A6）批量 POST 到家。
@@ -267,7 +267,7 @@ if (!ready) {
   console.warn('[danmaku] 继续运行，一旦有消息就会开始转发。');
 }
 
-// ---------- 上报层：批量 + 重试（只走 /home/events 一条写路径）----------
+// ---------- 上报层：批量 + 重试（只走 /funlive/home/events 一条写路径）----------
 const poster = new Poster({ home: HOME, session: SESSION, batch: BATCH, flushMs: FLUSH_MS });
 const dedupe = new DedupeWindow(20000);
 let riskStopped = false;

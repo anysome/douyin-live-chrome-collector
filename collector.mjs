@@ -6,7 +6,7 @@
  * 独立进程、自己一份代码（不 import 家/舞台：架构 §4.1）。它只做三件事：
  *   1. 平台协议 → **规范事件**（平台字段不出采集器：diamondCount → gift.valueYuan）
  *   2. 生成稳定 id（平台 msg_id 优先；没有就 platform:room:kind:uid:ts:指纹）
- *   3. 批量 + 重试上报到 `POST /home/events`；风控命中自己停写并写 `system` 事件
+ *   3. 批量 + 重试上报到 `POST /funlive/home/events`；风控命中自己停写并写 `system` 事件
  *
  * **不做聚合**（聚合是家读侧的工具 A3）；**不知道舞台存在** —— 舞台没开、
  * 直播没开，照样把事件记进家。
@@ -97,7 +97,7 @@ if (!CHROME) {
   process.exit(1);
 }
 
-// ---------- 上报层：批量 + 重试（只走 /home/events 一条写路径）----------
+// ---------- 上报层：批量 + 重试（只走 /funlive/home/events 一条写路径）----------
 const poster = new Poster({ home: HOME, session: SESSION, batch: BATCH, flushMs: FLUSH_MS });
 // 幂等：平台重发 / 断线补读造成的真重复，在采集器这边按 id 先挡一次（家再兜底）
 const dedupe = new DedupeWindow(20000);
@@ -358,7 +358,7 @@ ws.addEventListener('message', (e) => {
   }
 });
 
-console.log(`[douyin] 监听中……（礼物/弹幕/进场/关注/点赞 → 规范事件 → POST ${HOME}/home/events）`);
+console.log(`[douyin] 监听中……（礼物/弹幕/进场/关注/点赞 → 规范事件 → POST ${HOME}/funlive/home/events）`);
 console.log('[douyin] 提示：需要登录抖音才能收到礼物消息。窗口在屏幕外，但别关闭。');
 
 async function shutdown(tag) {
