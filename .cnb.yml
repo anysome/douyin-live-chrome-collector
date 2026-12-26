@@ -37,7 +37,7 @@ main:
         - name: upload
           image: cnbcool/attachments:latest
           settings:
-            tag: "v0.2.0"
+            tag: "v0.3.0"
             attachments:
               - "./dist/douyin-live-chrome-collector.tar.gz"
 
