@@ -43,12 +43,14 @@ test('开发依赖含 esbuild，生产依赖不依赖家仓 backend/package.json
   assert.ok(readFileSync(join(ROOT, 'package-lock.json'), 'utf8').includes('"node_modules/protobufjs"'));
 });
 
-test('README 引用的文档随包存在，且发布包包含 docs', () => {
+test('README 引用的文档留在仓内，不进发布包', () => {
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
   assert.ok(readme.includes('docs/COLLECTOR-DOUYIN.md'));
   assert.ok(existsSync(join(ROOT, 'docs/COLLECTOR-DOUYIN.md')));
   const files = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).files;
-  assert.ok(files.includes('docs/'));
+  assert.ok(!files.includes('docs/'), '文档不进发布包');
+  assert.ok(!files.includes('README.md'), 'README 不进发布包');
+  assert.ok(!files.includes('tests/'), '测试代码不进发布包');
   assert.ok(!files.includes('node_modules/'), '发布包不再随包分发 node_modules');
 });
 

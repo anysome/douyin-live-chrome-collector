@@ -66,6 +66,6 @@ sh scripts/pack-release.sh   # 产出 dist/douyin-live-chrome-collector.tar.gz�
 ```
 
 CI（`.cnb.yml`）在 push / PR 上跑 `npm ci && npm test`，并构建发布归档、
-离线校验解压后仅含精简产物与文档（无源码 / 无 `node_modules`）、任意 cwd 可启动；推送 Tag 时自动跑测试、
+离线校验解压后仅含运行必需的精简产物与 `manifest.json`（无文档 / 测试 / 源码 / `node_modules`）、任意 cwd 可启动；推送 Tag 时自动跑测试、
 打包并把发布包上传到对应 Release 附件（需先有该 Tag 的 Release）。真机回归（Chrome 登录态 +
 直播间 5 类事件 + 风控停写 + 默认/显式 `--profile` 落盘）容器无环境，需在本地按本节执行。
