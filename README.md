@@ -2,7 +2,7 @@
 
 `asfun/dsh-fun-live` 的 `douyin-collector` 独立组件。把自己起一个 Chrome、
 用 CDP 截直播间 WebSocket 帧（`mode=ws`，默认）或轮询聊天区 DOM（`mode=danmaku`，备选），
-翻译成**规范事件**批量 `POST /home/events` 写进家。
+翻译成**规范事件**批量 `POST /funlive/home/events` 写进家。
 
 - 不 import 家或舞台，不读 `config.json`，不依赖家的 `backend/package.json`。
 - 唯一握手点：`--home=<homeUrl>`；`--roomId` / `--mode` / `--session` / `--profile` 全部命令行注入。
