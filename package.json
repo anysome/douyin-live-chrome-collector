@@ -22,8 +22,6 @@
     "danmaku.mjs",
     "events.mjs",
     "poster.mjs",
-    "douyin.proto.json",
-    "README.md",
-    "docs/"
+    "douyin.proto.json"
   ]
 }

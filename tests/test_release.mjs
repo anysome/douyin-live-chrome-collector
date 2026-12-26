@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,12 +46,13 @@ test('发布包构建产物是精简代码，且 protobuf 解码链路可用', a
   try {
     execFileSync('tar', ['-xzf', tgz, '-C', out]);
     const pkg = join(out, 'douyin-live-chrome-collector');
-    for (const f of ['manifest.json', 'combine.mjs', 'collector.mjs', 'danmaku.mjs', 'README.md', 'docs/COLLECTOR-DOUYIN.md']) {
+    for (const f of ['manifest.json', 'combine.mjs', 'collector.mjs', 'danmaku.mjs']) {
       assert.ok(existsSync(join(pkg, f)), `包内包含 ${f}`);
     }
-    for (const f of ['events.mjs', 'poster.mjs', 'douyin.proto.json', 'node_modules']) {
+    for (const f of ['events.mjs', 'poster.mjs', 'douyin.proto.json', 'node_modules', 'README.md', 'docs', 'tests', 'scripts', 'package.json', '.cnb.yml']) {
       assert.ok(!existsSync(join(pkg, f)), `包内不应出现 ${f}`);
     }
+    assert.deepEqual(readdirSync(pkg).sort(), ['collector.mjs', 'combine.mjs', 'danmaku.mjs', 'manifest.json'], '包内只含运行必需文件');
     const manifest = JSON.parse(readFileSync(join(pkg, 'manifest.json'), 'utf8'));
     assert.equal(manifest.cmd[1], '{collector}/combine.mjs');
 
